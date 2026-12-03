@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { db } from '../db/database.ts';
-import { authenticateToken, AuthRequest, requireRole } from '../middleware/auth.ts';
 import {
   confirmReplacementTransaction,
   createReplacementTransaction,
@@ -10,7 +9,6 @@ import {
 } from '../services/academicService.ts';
 
 const router = Router();
-router.use(authenticateToken);
 
 // ================= DASHBOARD SUMMARY =================
 router.get('/dashboard', (req, res) => {
@@ -322,41 +320,37 @@ router.get('/attendance', (req, res) => {
   res.json({ data: records, pending });
 });
 
-router.post(
-  '/attendance/confirm',
-  requireRole('Administrator', 'Petugas Akademik'),
-  (req: AuthRequest, res) => {
-    const { roster_id, tanggal, status_kehadiran, catatan } = req.body as {
-      roster_id?: number;
-      tanggal?: string;
-      status_kehadiran?: StatusKehadiran;
-      catatan?: string;
-    };
+router.post('/attendance/confirm', (req, res) => {
+  const { roster_id, tanggal, status_kehadiran, catatan } = req.body as {
+    roster_id?: number;
+    tanggal?: string;
+    status_kehadiran?: StatusKehadiran;
+    catatan?: string;
+  };
 
-    if (!roster_id || !tanggal || !status_kehadiran) {
-      res.status(400).json({ error: 'Roster, tanggal, dan status kehadiran wajib diisi.' });
-      return;
-    }
-
-    if (!['MENUNGGU_KONFIRMASI', 'HADIR', 'TIDAK_HADIR', 'DIBATALKAN'].includes(status_kehadiran)) {
-      res.status(400).json({ error: 'Status kehadiran tidak valid.' });
-      return;
-    }
-
-    try {
-      const record = recordAttendanceTransaction({
-        roster_id: Number(roster_id),
-        tanggal: String(tanggal).slice(0, 10),
-        status_kehadiran,
-        catatan: catatan || '',
-        actorName: req.user?.name || 'Petugas',
-      });
-      res.json({ data: record, message: 'Kehadiran dosen berhasil dicatat.' });
-    } catch (err: unknown) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Gagal mencatat kehadiran.' });
-    }
+  if (!roster_id || !tanggal || !status_kehadiran) {
+    res.status(400).json({ error: 'Roster, tanggal, dan status kehadiran wajib diisi.' });
+    return;
   }
-);
+
+  if (!['MENUNGGU_KONFIRMASI', 'HADIR', 'TIDAK_HADIR', 'DIBATALKAN'].includes(status_kehadiran)) {
+    res.status(400).json({ error: 'Status kehadiran tidak valid.' });
+    return;
+  }
+
+  try {
+    const record = recordAttendanceTransaction({
+      roster_id: Number(roster_id),
+      tanggal: String(tanggal).slice(0, 10),
+      status_kehadiran,
+      catatan: catatan || '',
+      actorName: 'Pengguna Lokal',
+    });
+    res.json({ data: record, message: 'Kehadiran dosen berhasil dicatat.' });
+  } catch (err: unknown) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Gagal mencatat kehadiran.' });
+  }
+});
 
 // ================= REPLACEMENT MANAGEMENT =================
 router.get('/replacements', (_req, res) => {
@@ -431,71 +425,63 @@ router.get('/replacements', (_req, res) => {
   });
 });
 
-router.post(
-  '/replacements',
-  requireRole('Administrator', 'Petugas Akademik'),
-  (req, res) => {
-    const {
-      mata_kuliah_id,
-      ruangan_id,
-      tanggal_rencana,
-      jam_mulai,
-      jam_selesai,
-      sks_diganti,
-      jumlah_pertemuan_dipenuhi = 1,
-      catatan = '',
-    } = req.body;
+router.post('/replacements', (req, res) => {
+  const {
+    mata_kuliah_id,
+    ruangan_id,
+    tanggal_rencana,
+    jam_mulai,
+    jam_selesai,
+    sks_diganti,
+    jumlah_pertemuan_dipenuhi = 1,
+    catatan = '',
+  } = req.body;
 
-    if (!mata_kuliah_id || !ruangan_id || !tanggal_rencana || !jam_mulai || !jam_selesai || !sks_diganti) {
-      res.status(400).json({ error: 'Semua field jadwal pengganti wajib diisi.' });
-      return;
-    }
-
-    try {
-      const created = createReplacementTransaction({
-        mata_kuliah_id: Number(mata_kuliah_id),
-        ruangan_id: Number(ruangan_id),
-        tanggal_rencana: String(tanggal_rencana),
-        jam_mulai: String(jam_mulai),
-        jam_selesai: String(jam_selesai),
-        sks_diganti: Number(sks_diganti),
-        jumlah_pertemuan_dipenuhi: Number(jumlah_pertemuan_dipenuhi),
-        catatan: String(catatan),
-      });
-      res.status(201).json({ data: created, message: 'Jadwal pengganti berhasil dijadwalkan.' });
-    } catch (err: unknown) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Gagal membuat jadwal pengganti.' });
-    }
+  if (!mata_kuliah_id || !ruangan_id || !tanggal_rencana || !jam_mulai || !jam_selesai || !sks_diganti) {
+    res.status(400).json({ error: 'Semua field jadwal pengganti wajib diisi.' });
+    return;
   }
-);
 
-router.post(
-  '/replacements/:id/confirm',
-  requireRole('Administrator', 'Petugas Akademik'),
-  (req, res) => {
-    const id = Number(req.params.id);
-    const { status_pengganti, catatan } = req.body as {
-      status_pengganti?: 'TERLAKSANA' | 'TIDAK_HADIR' | 'DIBATALKAN';
-      catatan?: string;
-    };
-
-    if (!status_pengganti || !['TERLAKSANA', 'TIDAK_HADIR', 'DIBATALKAN'].includes(status_pengganti)) {
-      res.status(400).json({ error: 'Status konfirmasi jadwal pengganti tidak valid.' });
-      return;
-    }
-
-    try {
-      const updated = confirmReplacementTransaction({
-        jadwal_pengganti_id: id,
-        status_pengganti,
-        catatan,
-      });
-      res.json({ data: updated, message: 'Status jadwal pengganti diperbarui.' });
-    } catch (err: unknown) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Gagal mengonfirmasi jadwal pengganti.' });
-    }
+  try {
+    const created = createReplacementTransaction({
+      mata_kuliah_id: Number(mata_kuliah_id),
+      ruangan_id: Number(ruangan_id),
+      tanggal_rencana: String(tanggal_rencana),
+      jam_mulai: String(jam_mulai),
+      jam_selesai: String(jam_selesai),
+      sks_diganti: Number(sks_diganti),
+      jumlah_pertemuan_dipenuhi: Number(jumlah_pertemuan_dipenuhi),
+      catatan: String(catatan),
+    });
+    res.status(201).json({ data: created, message: 'Jadwal pengganti berhasil dijadwalkan.' });
+  } catch (err: unknown) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Gagal membuat jadwal pengganti.' });
   }
-);
+});
+
+router.post('/replacements/:id/confirm', (req, res) => {
+  const id = Number(req.params.id);
+  const { status_pengganti, catatan } = req.body as {
+    status_pengganti?: 'TERLAKSANA' | 'TIDAK_HADIR' | 'DIBATALKAN';
+    catatan?: string;
+  };
+
+  if (!status_pengganti || !['TERLAKSANA', 'TIDAK_HADIR', 'DIBATALKAN'].includes(status_pengganti)) {
+    res.status(400).json({ error: 'Status konfirmasi jadwal pengganti tidak valid.' });
+    return;
+  }
+
+  try {
+    const updated = confirmReplacementTransaction({
+      jadwal_pengganti_id: id,
+      status_pengganti,
+      catatan,
+    });
+    res.json({ data: updated, message: 'Status jadwal pengganti diperbarui.' });
+  } catch (err: unknown) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Gagal mengonfirmasi jadwal pengganti.' });
+  }
+});
 
 // ================= TEACHING PROGRESS =================
 router.get('/progress', (req, res) => {

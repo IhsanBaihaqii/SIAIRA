@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { db } from '../db/database.ts';
-import { authenticateToken, requireRole } from '../middleware/auth.ts';
 import {
   detectRosterConflicts,
   normalizeTime,
@@ -8,7 +7,6 @@ import {
 } from '../services/academicService.ts';
 
 const router = Router();
-router.use(authenticateToken);
 
 router.get('/', (req, res) => {
   const { kelas_id, semester, dosen_id, hari, jenis_jadwal, include_inactive } = req.query;
@@ -77,7 +75,7 @@ router.post('/check-conflict', (req, res) => {
   res.json({ conflicts });
 });
 
-router.post('/', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.post('/', (req, res) => {
   const {
     mata_kuliah_id,
     dosen_id,
@@ -161,7 +159,7 @@ router.post('/', requireRole('Administrator', 'Petugas Akademik'), (req, res) =>
   res.status(201).json({ data: created });
 });
 
-router.put('/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.put('/:id', (req, res) => {
   const id = Number(req.params.id);
   const {
     mata_kuliah_id,
@@ -239,7 +237,7 @@ router.put('/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) 
   res.json({ data: updated });
 });
 
-router.delete('/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.delete('/:id', (req, res) => {
   const id = Number(req.params.id);
   // Soft deactivate so attendance & replacement history linked via ON DELETE SET NULL or roster_id remains intact
   db.prepare('UPDATE roster SET status_aktif = 0 WHERE id = ?').run(id);
@@ -247,7 +245,7 @@ router.delete('/:id', requireRole('Administrator', 'Petugas Akademik'), (req, re
 });
 
 // Bulk CSV Import endpoint for Roster (automatically creates/matches Kelas, Dosen, Ruangan, Mata Kuliah)
-router.post('/import-csv', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.post('/import-csv', (req, res) => {
   const { rows } = req.body as {
     rows?: Array<{
       kelas: string;

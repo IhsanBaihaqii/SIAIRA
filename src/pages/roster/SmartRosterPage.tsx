@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { useAuth } from '../../hooks/useAuth';
 import { computeScheduleCountdown } from '../../utils/countdown';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Pagination } from '../../components/Pagination';
@@ -45,7 +44,6 @@ interface ConflictItem {
 const HARI_OPTIONS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
 export function SmartRosterPage() {
-  const { canWrite } = useAuth();
   const [rosters, setRosters] = useState<RosterItem[]>([]);
   const [dosenList, setDosenList] = useState<Array<{ id: number; nama: string; gelar: string }>>([]);
   const [kelasList, setKelasList] = useState<Array<{ id: number; nama_kelas: string; semester: number }>>([]);
@@ -439,26 +437,22 @@ export function SmartRosterPage() {
             </button>
           </div>
 
-          {canWrite && (
-            <>
-              <button
-                type="button"
-                onClick={() => setCsvModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                <span>Import CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={openAddModal}
-                className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Tambah Roster</span>
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={() => setCsvModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Import CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Tambah Roster</span>
+          </button>
         </div>
       </div>
 
@@ -482,7 +476,7 @@ export function SmartRosterPage() {
                   <th className="px-4 py-3">Kelas / Sem</th>
                   <th className="px-4 py-3">Ruang</th>
                   <th className="px-4 py-3">Jenis</th>
-                  {canWrite && <th className="px-4 py-3 text-right">Aksi</th>}
+                  <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -549,26 +543,24 @@ export function SmartRosterPage() {
                           {r.jenis_jadwal === 'PENGGANTI' ? 'Jadwal Pengganti' : 'Jadwal Normal'}
                         </span>
                       </td>
-                      {canWrite && (
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(r)}
-                            className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
-                            title="Edit roster"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(r)}
-                            className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                            title="Nonaktifkan roster"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </td>
-                      )}
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(r)}
+                          className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                          title="Edit roster"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(r)}
+                          className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                          title="Nonaktifkan roster"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
                     </tr>
                   ))
                 )}

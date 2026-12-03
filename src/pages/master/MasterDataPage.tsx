@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, Search, Pencil, Trash2, X } from 'lucide-react';
 import { api } from '../../services/api';
-import { useAuth } from '../../hooks/useAuth';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Pagination } from '../../components/Pagination';
 
-type MasterTab = 'dosen' | 'kelas' | 'mata_kuliah' | 'ruangan' | 'users';
+type MasterTab = 'dosen' | 'kelas' | 'mata_kuliah' | 'ruangan';
 
 interface DosenRow {
   id: number;
@@ -48,16 +47,7 @@ interface RuanganRow {
   status_ruangan: 'TERSEDIA' | 'PERBAIKAN' | 'NONAKTIF';
 }
 
-interface UserRow {
-  id: number;
-  name: string;
-  email: string;
-  role: 'Administrator' | 'Petugas Akademik' | 'Viewer';
-  created_at: string;
-}
-
 export function MasterDataPage() {
-  const { canWrite, isAdmin } = useAuth();
   const [tab, setTab] = useState<MasterTab>('dosen');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -67,7 +57,6 @@ export function MasterDataPage() {
   const [kelas, setKelas] = useState<KelasRow[]>([]);
   const [mk, setMk] = useState<MataKuliahRow[]>([]);
   const [ruangan, setRuangan] = useState<RuanganRow[]>([]);
-  const [users, setUsers] = useState<UserRow[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -94,17 +83,12 @@ export function MasterDataPage() {
       setKelas(kRes.data.data);
       setMk(mRes.data.data);
       setRuangan(rRes.data.data);
-
-      if (isAdmin) {
-        const uRes = await api.get<{ data: UserRow[] }>('/auth/users');
-        setUsers(uRes.data.data);
-      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Gagal memuat data master.');
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, []);
 
   useEffect(() => {
     loadAll();
@@ -131,7 +115,7 @@ export function MasterDataPage() {
         kelas_id: kelas[0]?.id || '',
         target_pertemuan: 17,
       });
-    } else if (tab === 'ruangan') {
+    } else {
       setFormState({
         kode_ruangan: '',
         nama_ruangan: '',
@@ -139,8 +123,6 @@ export function MasterDataPage() {
         lokasi: '',
         status_ruangan: 'TERSEDIA',
       });
-    } else {
-      setFormState({ name: '', email: '', password: '', role: 'Petugas Akademik' });
     }
     setModalOpen(true);
   };
@@ -164,9 +146,7 @@ export function MasterDataPage() {
             ? '/master/kelas'
             : tab === 'mata_kuliah'
               ? '/master/mata-kuliah'
-              : tab === 'ruangan'
-                ? '/master/ruangan'
-                : '/auth/users';
+              : '/master/ruangan';
 
       if (editingId) {
         await api.put(`${endpoint}/${editingId}`, formState);
@@ -194,9 +174,7 @@ export function MasterDataPage() {
             ? '/master/kelas'
             : tab === 'mata_kuliah'
               ? '/master/mata-kuliah'
-              : tab === 'ruangan'
-                ? '/master/ruangan'
-                : '/auth/users';
+              : '/master/ruangan';
       await api.delete(`${endpoint}/${deleteTarget.id}`);
       setDeleteTarget(null);
       await loadAll();
@@ -234,16 +212,11 @@ export function MasterDataPage() {
           m.dosen_nama.toLowerCase().includes(q)
       );
     }
-    if (tab === 'ruangan') {
-      return ruangan.filter(
-        (r) =>
-          r.kode_ruangan.toLowerCase().includes(q) ||
-          r.nama_ruangan.toLowerCase().includes(q) ||
-          r.lokasi.toLowerCase().includes(q)
-      );
-    }
-    return users.filter(
-      (u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+    return ruangan.filter(
+      (r) =>
+        r.kode_ruangan.toLowerCase().includes(q) ||
+        r.nama_ruangan.toLowerCase().includes(q) ||
+        r.lokasi.toLowerCase().includes(q)
     );
   })();
 
@@ -254,7 +227,6 @@ export function MasterDataPage() {
     { key: 'kelas', label: 'Kelas', count: kelas.length },
     { key: 'mata_kuliah', label: 'Mata Kuliah', count: mk.length },
     { key: 'ruangan', label: 'Ruangan', count: ruangan.length },
-    ...(isAdmin ? [{ key: 'users' as MasterTab, label: 'Pengguna (RBAC)', count: users.length }] : []),
   ];
 
   return (
@@ -292,16 +264,14 @@ export function MasterDataPage() {
               className="w-52 rounded-md border border-slate-200 bg-white py-2 pr-3 pl-8 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
             />
           </div>
-          {canWrite && (tab !== 'users' || isAdmin) && (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap shrink-0"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Tambah Data</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Tambah Data</span>
+          </button>
         </div>
       </div>
 
@@ -323,7 +293,7 @@ export function MasterDataPage() {
                   <th className="px-4 py-3">Email</th>
                   <th className="px-4 py-3">Telepon</th>
                   <th className="px-4 py-3">Status</th>
-                  {canWrite && <th className="px-4 py-3 text-right">Aksi</th>}
+                  <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
               )}
               {tab === 'kelas' && (
@@ -332,7 +302,7 @@ export function MasterDataPage() {
                   <th className="px-4 py-3">Semester</th>
                   <th className="px-4 py-3">Tahun Akademik</th>
                   <th className="px-4 py-3">Program Studi</th>
-                  {canWrite && <th className="px-4 py-3 text-right">Aksi</th>}
+                  <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
               )}
               {tab === 'mata_kuliah' && (
@@ -343,7 +313,7 @@ export function MasterDataPage() {
                   <th className="px-4 py-3">Dosen Pengampu</th>
                   <th className="px-4 py-3">Kelas</th>
                   <th className="px-4 py-3">Target Pertemuan</th>
-                  {canWrite && <th className="px-4 py-3 text-right">Aksi</th>}
+                  <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
               )}
               {tab === 'ruangan' && (
@@ -353,14 +323,6 @@ export function MasterDataPage() {
                   <th className="px-4 py-3">Kapasitas</th>
                   <th className="px-4 py-3">Lokasi</th>
                   <th className="px-4 py-3">Status</th>
-                  {canWrite && <th className="px-4 py-3 text-right">Aksi</th>}
-                </tr>
-              )}
-              {tab === 'users' && (
-                <tr>
-                  <th className="px-4 py-3">Nama</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Role</th>
                   <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
               )}
@@ -402,26 +364,24 @@ export function MasterDataPage() {
                             {d.status_aktif ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </td>
-                        {canWrite && (
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(d as unknown as Record<string, unknown>)}
-                              className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
-                              title="Edit"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget({ id: d.id, label: d.nama })}
-                              className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                              title="Hapus"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </td>
-                        )}
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(d as unknown as Record<string, unknown>)}
+                            className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                            title="Edit"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ id: d.id, label: d.nama })}
+                            className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                            title="Hapus"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
                       </tr>
                     );
                   }
@@ -437,24 +397,22 @@ export function MasterDataPage() {
                           {k.tahun_akademik}
                         </td>
                         <td className="px-4 py-3 text-slate-600">{k.program_studi}</td>
-                        {canWrite && (
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(k as unknown as Record<string, unknown>)}
-                              className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget({ id: k.id, label: k.nama_kelas })}
-                              className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </td>
-                        )}
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(k as unknown as Record<string, unknown>)}
+                            className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ id: k.id, label: k.nama_kelas })}
+                            className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
                       </tr>
                     );
                   }
@@ -475,83 +433,60 @@ export function MasterDataPage() {
                         <td className="px-4 py-3 font-mono tabular-nums text-slate-700">
                           {m.target_pertemuan} Pertemuan
                         </td>
-                        {canWrite && (
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(m as unknown as Record<string, unknown>)}
-                              className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget({ id: m.id, label: m.nama_mk })}
-                              className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  }
-                  if (tab === 'ruangan') {
-                    const r = row as RuanganRow;
-                    return (
-                      <tr key={r.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-mono tabular-nums text-slate-700">
-                          {r.kode_ruangan}
-                        </td>
-                        <td className="px-4 py-3 font-medium text-slate-900">{r.nama_ruangan}</td>
-                        <td className="px-4 py-3 font-mono tabular-nums text-slate-700">
-                          {r.kapasitas} Kursi
-                        </td>
-                        <td className="px-4 py-3 text-slate-600">{r.lokasi || '-'}</td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`font-medium ${
-                              r.status_ruangan === 'TERSEDIA'
-                                ? 'text-emerald-600'
-                                : r.status_ruangan === 'PERBAIKAN'
-                                  ? 'text-amber-600'
-                                  : 'text-red-600'
-                            }`}
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(m as unknown as Record<string, unknown>)}
+                            className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
                           >
-                            {r.status_ruangan}
-                          </span>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ id: m.id, label: m.nama_mk })}
+                            className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </td>
-                        {canWrite && (
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(r as unknown as Record<string, unknown>)}
-                              className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget({ id: r.id, label: r.nama_ruangan })}
-                              className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </td>
-                        )}
                       </tr>
                     );
                   }
-                  const u = row as UserRow;
+                  const r = row as RuanganRow;
                   return (
-                    <tr key={u.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-medium text-slate-900">{u.name}</td>
-                      <td className="px-4 py-3 text-slate-600">{u.email}</td>
-                      <td className="px-4 py-3 font-medium text-blue-700">{u.role}</td>
+                    <tr key={r.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-mono tabular-nums text-slate-700">
+                        {r.kode_ruangan}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-slate-900">{r.nama_ruangan}</td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-slate-700">
+                        {r.kapasitas} Kursi
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">{r.lokasi || '-'}</td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`font-medium ${
+                            r.status_ruangan === 'TERSEDIA'
+                              ? 'text-emerald-600'
+                              : r.status_ruangan === 'PERBAIKAN'
+                                ? 'text-amber-600'
+                                : 'text-red-600'
+                          }`}
+                        >
+                          {r.status_ruangan}
+                        </span>
+                      </td>
                       <td className="px-4 py-3 text-right">
                         <button
                           type="button"
-                          onClick={() => setDeleteTarget({ id: u.id, label: u.email })}
+                          onClick={() => openEditModal(r as unknown as Record<string, unknown>)}
+                          className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget({ id: r.id, label: r.nama_ruangan })}
                           className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -877,54 +812,6 @@ export function MasterDataPage() {
                         <option value="NONAKTIF">NONAKTIF</option>
                       </select>
                     </div>
-                  </div>
-                </>
-              )}
-
-              {tab === 'users' && (
-                <>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">Nama</label>
-                    <input
-                      required
-                      value={formState.name ?? ''}
-                      onChange={(e) => setFormState({ ...formState, name: e.target.value })}
-                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">Email</label>
-                    <input
-                      type="email"
-                      required
-                      value={formState.email ?? ''}
-                      onChange={(e) => setFormState({ ...formState, email: e.target.value })}
-                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">
-                      Kata Sandi
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      value={formState.password ?? ''}
-                      onChange={(e) => setFormState({ ...formState, password: e.target.value })}
-                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">Role</label>
-                    <select
-                      value={formState.role ?? 'Petugas Akademik'}
-                      onChange={(e) => setFormState({ ...formState, role: e.target.value })}
-                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-                    >
-                      <option value="Administrator">Administrator</option>
-                      <option value="Petugas Akademik">Petugas Akademik</option>
-                      <option value="Viewer">Viewer</option>
-                    </select>
                   </div>
                 </>
               )}

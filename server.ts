@@ -1,9 +1,7 @@
-import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { initDatabase } from './server/db/database.ts';
-import authRoutes from './server/routes/authRoutes.ts';
 import masterRoutes from './server/routes/masterRoutes.ts';
 import rosterRoutes from './server/routes/rosterRoutes.ts';
 import academicRoutes from './server/routes/academicRoutes.ts';
@@ -19,7 +17,6 @@ async function startServer() {
     res.json({ status: 'ok', service: 'smart-academic-ai' });
   });
 
-  app.use('/api/auth', authRoutes);
   app.use('/api/master', masterRoutes);
   app.use('/api/roster', rosterRoutes);
   app.use('/api/academic', academicRoutes);
@@ -39,9 +36,9 @@ async function startServer() {
     });
   }
 
-  const PORT = Number(process.env.PORT || 3000);
+  const PORT = 3000;
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Smart Academic AI server running on http://0.0.0.0:${PORT}`);
+    console.log(`Smart Academic AI (Local Mode) running on http://0.0.0.0:${PORT}`);
   });
 }
 

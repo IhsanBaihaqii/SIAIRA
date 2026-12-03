@@ -9,7 +9,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { useAuth } from '../../hooks/useAuth';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Pagination } from '../../components/Pagination';
 
@@ -65,7 +64,6 @@ interface QSlotRecommendation {
 }
 
 export function ReplacementPage() {
-  const { canWrite } = useAuth();
   const [summary, setSummary] = useState({
     total_sks_tertinggal: 0,
     total_sks_terjadwal: 0,
@@ -339,7 +337,7 @@ export function ReplacementPage() {
               Jika beban 6 SKS, wajib dipecah menjadi 4 SKS + 2 SKS.
             </p>
           </div>
-          {canWrite && summary.sisa_sks_belum_dijadwalkan > 0 && (
+          {summary.sisa_sks_belum_dijadwalkan > 0 && (
             <button
               type="button"
               onClick={() => openManualModal()}
@@ -361,7 +359,7 @@ export function ReplacementPage() {
                 <th className="px-4 py-3">Dijadwalkan</th>
                 <th className="px-4 py-3">Terlaksana</th>
                 <th className="px-4 py-3">Belum Dijadwalkan</th>
-                {canWrite && <th className="px-4 py-3 text-right">Smart Rescheduling</th>}
+                <th className="px-4 py-3 text-right">Smart Rescheduling</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -402,31 +400,29 @@ export function ReplacementPage() {
                     <td className="px-4 py-3 font-mono font-semibold tabular-nums text-slate-900">
                       {c.sisa_belum_dijadwalkan} SKS
                     </td>
-                    {canWrite && (
-                      <td className="px-4 py-3 text-right">
-                        {c.sisa_belum_dijadwalkan > 0 ? (
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openSmartReschedule(c)}
-                              className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
-                            >
-                              <Sparkles className="h-3.5 w-3.5" />
-                              <span>Rekomendasi Q-Learning</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openManualModal(c)}
-                              className="rounded-md border border-slate-200 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                            >
-                              Manual
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-emerald-600">Terjadwal penuh</span>
-                        )}
-                      </td>
-                    )}
+                    <td className="px-4 py-3 text-right">
+                      {c.sisa_belum_dijadwalkan > 0 ? (
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openSmartReschedule(c)}
+                            className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>Rekomendasi Q-Learning</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openManualModal(c)}
+                            className="rounded-md border border-slate-200 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            Manual
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-emerald-600">Terjadwal penuh</span>
+                      )}
+                    </td>
                   </tr>
                 ))
               )}
@@ -450,7 +446,7 @@ export function ReplacementPage() {
                 <th className="px-4 py-3">Ruang</th>
                 <th className="px-4 py-3">SKS Diganti</th>
                 <th className="px-4 py-3">Status</th>
-                {canWrite && <th className="px-4 py-3 text-right">Konfirmasi</th>}
+                <th className="px-4 py-3 text-right">Konfirmasi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -495,32 +491,30 @@ export function ReplacementPage() {
                         {jp.status_pengganti}
                       </span>
                     </td>
-                    {canWrite && (
-                      <td className="px-4 py-3 text-right">
-                        {jp.status_pengganti === 'TERJADWAL' ? (
-                          <div className="flex justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setConfirmAction({ jp, status: 'TERLAKSANA' })}
-                              className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
-                            >
-                              <CheckCircle2 className="h-3 w-3" />
-                              <span>Terlaksana</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmAction({ jp, status: 'TIDAK_HADIR' })}
-                              className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-100"
-                            >
-                              <XCircle className="h-3 w-3" />
-                              <span>Batal/Absen</span>
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">Selesai dicatat</span>
-                        )}
-                      </td>
-                    )}
+                    <td className="px-4 py-3 text-right">
+                      {jp.status_pengganti === 'TERJADWAL' ? (
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmAction({ jp, status: 'TERLAKSANA' })}
+                            className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            <span>Terlaksana</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmAction({ jp, status: 'TIDAK_HADIR' })}
+                            className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-100"
+                          >
+                            <XCircle className="h-3 w-3" />
+                            <span>Batal/Absen</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">Selesai dicatat</span>
+                      )}
+                    </td>
                   </tr>
                 ))
               )}

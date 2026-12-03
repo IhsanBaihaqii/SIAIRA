@@ -1,9 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db/database.ts';
-import { authenticateToken, requireRole } from '../middleware/auth.ts';
 
 const router = Router();
-router.use(authenticateToken);
 
 // ================= DOSEN =================
 router.get('/dosen', (req, res) => {
@@ -25,7 +23,7 @@ router.get('/dosen', (req, res) => {
   res.json({ data: rows });
 });
 
-router.post('/dosen', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.post('/dosen', (req, res) => {
   const { nidn, nama, gelar = '', email = '', telepon = '', status_aktif = 1 } = req.body;
   if (!nidn || !nama) {
     res.status(400).json({ error: 'NIDN/ID Dosen dan Nama wajib diisi.' });
@@ -45,7 +43,7 @@ router.post('/dosen', requireRole('Administrator', 'Petugas Akademik'), (req, re
   }
 });
 
-router.put('/dosen/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.put('/dosen/:id', (req, res) => {
   const id = Number(req.params.id);
   const { nidn, nama, gelar = '', email = '', telepon = '', status_aktif = 1 } = req.body;
   if (!nidn || !nama) {
@@ -64,7 +62,7 @@ router.put('/dosen/:id', requireRole('Administrator', 'Petugas Akademik'), (req,
   }
 });
 
-router.delete('/dosen/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.delete('/dosen/:id', (req, res) => {
   const id = Number(req.params.id);
   try {
     db.prepare('DELETE FROM dosen WHERE id = ?').run(id);
@@ -96,7 +94,7 @@ router.get('/kelas', (req, res) => {
   res.json({ data: rows });
 });
 
-router.post('/kelas', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.post('/kelas', (req, res) => {
   const { nama_kelas, semester, tahun_akademik, program_studi } = req.body;
   if (!nama_kelas || !semester || !tahun_akademik || !program_studi) {
     res.status(400).json({ error: 'Nama kelas, semester, tahun akademik, dan program studi wajib diisi.' });
@@ -116,7 +114,7 @@ router.post('/kelas', requireRole('Administrator', 'Petugas Akademik'), (req, re
   }
 });
 
-router.put('/kelas/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.put('/kelas/:id', (req, res) => {
   const id = Number(req.params.id);
   const { nama_kelas, semester, tahun_akademik, program_studi } = req.body;
   if (!nama_kelas || !semester || !tahun_akademik || !program_studi) {
@@ -135,7 +133,7 @@ router.put('/kelas/:id', requireRole('Administrator', 'Petugas Akademik'), (req,
   }
 });
 
-router.delete('/kelas/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.delete('/kelas/:id', (req, res) => {
   const id = Number(req.params.id);
   try {
     db.prepare('DELETE FROM kelas WHERE id = ?').run(id);
@@ -173,7 +171,7 @@ router.get('/mata-kuliah', (req, res) => {
   res.json({ data: rows });
 });
 
-router.post('/mata-kuliah', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.post('/mata-kuliah', (req, res) => {
   const { kode_mk, nama_mk, sks, dosen_id, kelas_id, target_pertemuan = 17 } = req.body;
   if (!kode_mk || !nama_mk || !sks || !dosen_id || !kelas_id) {
     res.status(400).json({ error: 'Kode MK, nama mata kuliah, SKS, dosen, dan kelas wajib diisi.' });
@@ -201,7 +199,7 @@ router.post('/mata-kuliah', requireRole('Administrator', 'Petugas Akademik'), (r
   }
 });
 
-router.put('/mata-kuliah/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.put('/mata-kuliah/:id', (req, res) => {
   const id = Number(req.params.id);
   const { kode_mk, nama_mk, sks, dosen_id, kelas_id, target_pertemuan = 17 } = req.body;
   if (!kode_mk || !nama_mk || !sks || !dosen_id || !kelas_id) {
@@ -228,7 +226,7 @@ router.put('/mata-kuliah/:id', requireRole('Administrator', 'Petugas Akademik'),
   }
 });
 
-router.delete('/mata-kuliah/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.delete('/mata-kuliah/:id', (req, res) => {
   const id = Number(req.params.id);
   try {
     db.prepare('DELETE FROM mata_kuliah WHERE id = ?').run(id);
@@ -260,7 +258,7 @@ router.get('/ruangan', (req, res) => {
   res.json({ data: rows });
 });
 
-router.post('/ruangan', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.post('/ruangan', (req, res) => {
   const { kode_ruangan, nama_ruangan, kapasitas = 40, lokasi = '', status_ruangan = 'TERSEDIA' } = req.body;
   if (!kode_ruangan || !nama_ruangan) {
     res.status(400).json({ error: 'Kode ruangan dan nama ruangan wajib diisi.' });
@@ -280,7 +278,7 @@ router.post('/ruangan', requireRole('Administrator', 'Petugas Akademik'), (req, 
   }
 });
 
-router.put('/ruangan/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.put('/ruangan/:id', (req, res) => {
   const id = Number(req.params.id);
   const { kode_ruangan, nama_ruangan, kapasitas = 40, lokasi = '', status_ruangan = 'TERSEDIA' } = req.body;
   if (!kode_ruangan || !nama_ruangan) {
@@ -299,7 +297,7 @@ router.put('/ruangan/:id', requireRole('Administrator', 'Petugas Akademik'), (re
   }
 });
 
-router.delete('/ruangan/:id', requireRole('Administrator', 'Petugas Akademik'), (req, res) => {
+router.delete('/ruangan/:id', (req, res) => {
   const id = Number(req.params.id);
   try {
     db.prepare('DELETE FROM ruangan WHERE id = ?').run(id);

@@ -1,14 +1,6 @@
 # REST API Reference — Smart Academic AI
 
-Semua endpoint selain `/api/health`, `/api/auth/login`, dan `/api/auth/demo-session` memerlukan header:
-`Authorization: Bearer <JWT_TOKEN>`
-
-## Autentikasi & RBAC
-- `POST /api/auth/login` — Login dengan email dan password (`bcryptjs` + `JWT`).
-- `POST /api/auth/demo-session` — Memulai sesi demo untuk peran `Administrator`, `Petugas Akademik`, atau `Viewer`.
-- `GET /api/auth/me` — Mengambil identitas user aktif.
-- `GET /api/auth/users` — Daftar pengguna (khusus `Administrator`).
-- `POST /api/auth/users` — Tambah pengguna baru (khusus `Administrator`).
+Aplikasi berjalan secara lokal (mode pribadi) dengan database SQLite (`data/smart_academic.db`) tanpa autentikasi login atau file `.env`.
 
 ## Data Master
 - `GET/POST/PUT/DELETE /api/master/dosen`
@@ -19,7 +11,7 @@ Semua endpoint selain `/api/health`, `/api/auth/login`, dan `/api/auth/demo-sess
 ## Smart Roster
 - `GET /api/roster` — Daftar roster aktif dengan filter `kelas_id`, `semester`, `dosen_id`, `hari`, `jenis_jadwal`.
 - `POST /api/roster/check-conflict` — Deteksi bentrok ruangan, dosen, dan kelas secara real-time.
-- `POST/PUT/DELETE /api/roster` — Kelola roster (`Administrator` & `Petugas Akademik`).
+- `POST/PUT/DELETE /api/roster` — Kelola roster perkuliahan.
 - `POST /api/roster/import-csv` — Import massal roster dari CSV.
 
 ## Akademik (Dashboard, Absensi, Pengganti, Progres)

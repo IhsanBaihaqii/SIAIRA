@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import dayjs from 'dayjs';
 import {
   LayoutDashboard,
@@ -14,12 +14,8 @@ import {
   PanelLeftOpen,
   Menu,
   X,
-  UserCog,
-  LogOut,
   GraduationCap,
 } from 'lucide-react';
-import { useAuth } from '../hooks/useAuth';
-import { LoginModal } from '../pages/auth/LoginModal';
 
 const NAV_ITEMS = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -33,11 +29,9 @@ const NAV_ITEMS = [
 ];
 
 export function MainLayout({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useAuth();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [nowText, setNowText] = useState(() => dayjs().format('DD MMM YYYY · HH:mm:ss'));
 
   useEffect(() => {
@@ -160,36 +154,12 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {user ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setAuthModalOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-                >
-                  <UserCog className="h-3.5 w-3.5 text-blue-600" />
-                  <span className="max-w-[140px] truncate">{user.name}</span>
-                  <span className="text-slate-400">·</span>
-                  <span className="text-blue-700">{user.role}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={logout}
-                  title="Keluar sesi"
-                  className="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
-                >
-                  <LogOut className="h-4 w-4" />
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap shrink-0"
-              >
-                Masuk Akun
-              </button>
-            )}
+            <Link
+              to="/roster"
+              className="rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap shrink-0"
+            >
+              Smart Roster
+            </Link>
           </div>
         </header>
 
@@ -197,12 +167,6 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
           <div className="mx-auto max-w-[1400px]">{children}</div>
         </main>
       </div>
-
-      <LoginModal
-        open={authModalOpen || !user}
-        onClose={() => setAuthModalOpen(false)}
-        allowClose={Boolean(user)}
-      />
     </div>
   );
 }

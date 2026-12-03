@@ -19,7 +19,6 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { useAuth } from '../../hooks/useAuth';
 
 interface AnalyticsPayload {
   data_status: {
@@ -121,7 +120,6 @@ interface AnalyticsPayload {
 }
 
 export function AiAnalyticsPage() {
-  const { canWrite } = useAuth();
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [training, setTraining] = useState(false);
@@ -198,17 +196,15 @@ export function AiAnalyticsPage() {
             </p>
           </div>
 
-          {canWrite && (
-            <button
-              type="button"
-              disabled={training || !data_status.is_sufficient_for_ml}
-              onClick={handleTrainModel}
-              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-45"
-            >
-              <Play className="h-3.5 w-3.5" />
-              <span>{training ? 'Melatih Model TF.js...' : 'Latih & Evaluasi Model AI'}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={training || !data_status.is_sufficient_for_ml}
+            onClick={handleTrainModel}
+            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-45"
+          >
+            <Play className="h-3.5 w-3.5" />
+            <span>{training ? 'Melatih Model TF.js...' : 'Latih & Evaluasi Model AI'}</span>
+          </button>
         </div>
 
         {!data_status.is_sufficient_for_ml && (

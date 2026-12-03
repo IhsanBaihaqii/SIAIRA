@@ -1,5 +1,4 @@
 import Database from 'better-sqlite3';
-import bcrypt from 'bcryptjs';
 import fs from 'fs';
 import path from 'path';
 
@@ -216,17 +215,6 @@ export function initDatabase() {
 }
 
 function seedInitialData() {
-  const userCount = (db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }).c;
-  if (userCount === 0) {
-    const hash = bcrypt.hashSync('password123', 10);
-    const insertUser = db.prepare(
-      'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)'
-    );
-    insertUser.run('Dr. Admin Akademik', 'admin@smartacademic.ac.id', hash, 'Administrator');
-    insertUser.run('Petugas Akademik', 'petugas@smartacademic.ac.id', hash, 'Petugas Akademik');
-    insertUser.run('Observer Akademik', 'viewer@smartacademic.ac.id', hash, 'Viewer');
-  }
-
   const rosterCount = (db.prepare('SELECT COUNT(*) as c FROM roster').get() as { c: number }).c;
   const dosenCount = (db.prepare('SELECT COUNT(*) as c FROM dosen').get() as { c: number }).c;
 

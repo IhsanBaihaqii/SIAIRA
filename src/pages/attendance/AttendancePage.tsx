@@ -9,7 +9,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { useAuth } from '../../hooks/useAuth';
 import { Pagination } from '../../components/Pagination';
 
 interface RosterOption {
@@ -62,7 +61,6 @@ interface PendingItem {
 }
 
 export function AttendancePage() {
-  const { canWrite } = useAuth();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [pending, setPending] = useState<PendingItem[]>([]);
   const [rosters, setRosters] = useState<RosterOption[]>([]);
@@ -239,19 +237,13 @@ export function AttendancePage() {
               />
             </div>
 
-            {canWrite ? (
-              <button
-                type="submit"
-                disabled={submitting || !selectedRosterId}
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {submitting ? 'Menyimpan...' : 'Simpan Konfirmasi Kehadiran'}
-              </button>
-            ) : (
-              <p className="text-xs text-slate-400">
-                Mode Viewer hanya dapat melihat catatan kehadiran.
-              </p>
-            )}
+            <button
+              type="submit"
+              disabled={submitting || !selectedRosterId}
+              className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {submitting ? 'Menyimpan...' : 'Simpan Konfirmasi Kehadiran'}
+            </button>
           </form>
         </div>
 
@@ -290,28 +282,26 @@ export function AttendancePage() {
                       {p.tanggal} ({p.jam_mulai}–{p.jam_selesai})
                     </p>
                   </div>
-                  {canWrite && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => confirmAttendance(p.roster_id, p.tanggal, 'HADIR')}
-                        className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 hover:bg-emerald-100"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Hadir</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => confirmAttendance(p.roster_id, p.tanggal, 'TIDAK_HADIR')}
-                        className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2.5 py-1 font-medium text-red-700 hover:bg-red-100"
-                      >
-                        <XCircle className="h-3.5 w-3.5" />
-                        <span>Tidak Hadir</span>
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => confirmAttendance(p.roster_id, p.tanggal, 'HADIR')}
+                      className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 hover:bg-emerald-100"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>Hadir</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => confirmAttendance(p.roster_id, p.tanggal, 'TIDAK_HADIR')}
+                      className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2.5 py-1 font-medium text-red-700 hover:bg-red-100"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      <span>Tidak Hadir</span>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
