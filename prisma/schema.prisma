@@ -1,0 +1,259 @@
+// Prisma Reference Schema for MySQL Production Deployment
+// Runtime preview uses in-process SQLite (server/db/database.ts) with identical relational structure.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  Administrator
+  Petugas_Akademik
+  Viewer
+}
+
+enum StatusRuangan {
+  TERSEDIA
+  PERBAIKAN
+  NONAKTIF
+}
+
+enum JenisJadwal {
+  NORMAL
+  PENGGANTI
+}
+
+enum StatusKehadiran {
+  MENUNGGU_KONFIRMASI
+  HADIR
+  TIDAK_HADIR
+  DIBATALKAN
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role     @default(Viewer)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("users")
+}
+
+model Dosen {
+  id          Int              @id @default(autoincrement())
+  nidn        String           @unique
+  nama        String
+  gelar       String           @default("")
+  email       String           @default("")
+  telepon     String           @default("")
+  statusAktif Boolean          @default(true) @map("status_aktif")
+  mataKuliah  MataKuliah[]
+  rosters     Roster[]
+  absensi     AbsensiDosen[]
+  beban       BebanPengganti[]
+  pengganti   JadwalPengganti[]
+  predictions AiPrediction[]
+
+  @@map("dosen")
+}
+
+model Kelas {
+  id            Int              @id @default(autoincrement())
+  namaKelas     String           @map("nama_kelas")
+  semester      Int
+  tahunAkademik String           @map("tahun_akademik")
+  programStudi  String           @map("program_studi")
+  mataKuliah    MataKuliah[]
+  rosters       Roster[]
+  beban         BebanPengganti[]
+  pengganti     JadwalPengganti[]
+
+  @@unique([namaKelas, semester, tahunAkademik])
+  @@map("kelas")
+}
+
+model MataKuliah {
+  id              Int              @id @default(autoincrement())
+  kodeMk          String           @unique @map("kode_mk")
+  namaMk          String           @map("nama_mk")
+  sks             Int
+  dosenId         Int              @map("dosen_id")
+  kelasId         Int              @map("kelas_id")
+  targetPertemuan Int              @default(17) @map("target_pertemuan")
+  dosen           Dosen            @relation(fields: [dosenId], references: [id])
+  kelas           Kelas            @relation(fields: [kelasId], references: [id])
+  rosters         Roster[]
+  pertemuan       Pertemuan[]
+  absensi         AbsensiDosen[]
+  beban           BebanPengganti[]
+  pengganti       JadwalPengganti[]
+  predictions     AiPrediction[]
+
+  @@map("mata_kuliah")
+}
+
+model Ruangan {
+  id            Int              @id @default(autoincrement())
+  kodeRuangan   String           @unique @map("kode_ruangan")
+  namaRuangan   String           @map("nama_ruangan")
+  kapasitas     Int              @default(40)
+  lokasi        String           @default("")
+  statusRuangan StatusRuangan    @default(TERSEDIA) @map("status_ruangan")
+  rosters       Roster[]
+  pengganti     JadwalPengganti[]
+
+  @@map("ruangan")
+}
+
+model Roster {
+  id           Int            @id @default(autoincrement())
+  mataKuliahId Int            @map("mata_kuliah_id")
+  dosenId      Int            @map("dosen_id")
+  kelasId      Int            @map("kelas_id")
+  ruanganId    Int            @map("ruangan_id")
+  semester     Int
+  hari         String
+  jamMulai     String         @map("jam_mulai")
+  jamSelesai   String         @map("jam_selesai")
+  sks          Int
+  jenisJadwal  JenisJadwal    @default(NORMAL) @map("jenis_jadwal")
+  statusAktif  Boolean        @default(true) @map("status_aktif")
+  mataKuliah   MataKuliah     @relation(fields: [mataKuliahId], references: [id])
+  dosen        Dosen          @relation(fields: [dosenId], references: [id])
+  kelas        Kelas          @relation(fields: [kelasId], references: [id])
+  ruangan      Ruangan        @relation(fields: [ruanganId], references: [id])
+  pertemuan    Pertemuan[]
+  absensi      AbsensiDosen[]
+
+  @@map("roster")
+}
+
+model Pertemuan {
+  id              Int           @id @default(autoincrement())
+  rosterId        Int?          @map("roster_id")
+  mataKuliahId    Int           @map("mata_kuliah_id")
+  pertemuanKe     Int           @map("pertemuan_ke")
+  tanggal         String
+  statusPertemuan String        @map("status_pertemuan")
+  sumber          JenisJadwal   @default(NORMAL)
+  catatan         String        @default("")
+  roster          Roster?       @relation(fields: [rosterId], references: [id], onDelete: SetNull)
+  mataKuliah      MataKuliah    @relation(fields: [mataKuliahId], references: [id])
+  absensi         AbsensiDosen[]
+
+  @@map("pertemuan")
+}
+
+model AbsensiDosen {
+  id               Int             @id @default(autoincrement())
+  pertemuanId      Int?            @map("pertemuan_id")
+  rosterId         Int?            @map("roster_id")
+  dosenId          Int             @map("dosen_id")
+  mataKuliahId     Int             @map("mata_kuliah_id")
+  tanggal          String
+  statusKehadiran  StatusKehadiran @default(MENUNGGU_KONFIRMASI) @map("status_kehadiran")
+  waktuKonfirmasi  String?         @map("waktu_konfirmasi")
+  dikonfirmasiOleh String?         @map("dikonfirmasi_oleh")
+  catatan          String          @default("")
+  riwayatJson      String          @default("[]") @map("riwayat_json")
+  pertemuan        Pertemuan?      @relation(fields: [pertemuanId], references: [id], onDelete: SetNull)
+  roster           Roster?         @relation(fields: [rosterId], references: [id], onDelete: SetNull)
+  dosen            Dosen           @relation(fields: [dosenId], references: [id])
+  mataKuliah       MataKuliah      @relation(fields: [mataKuliahId], references: [id])
+  beban            BebanPengganti?
+
+  @@map("absensi_dosen")
+}
+
+model BebanPengganti {
+  id            Int               @id @default(autoincrement())
+  absensiId     Int               @unique @map("absensi_id")
+  mataKuliahId  Int               @map("mata_kuliah_id")
+  dosenId       Int               @map("dosen_id")
+  kelasId       Int               @map("kelas_id")
+  sksTertinggal Int               @map("sks_tertinggal")
+  sksTerjadwal  Int               @default(0) @map("sks_terjadwal")
+  sksTerlaksana Int               @default(0) @map("sks_terlaksana")
+  statusBeban   String            @default("BELUM_DIGANTI") @map("status_beban")
+  absensi       AbsensiDosen      @relation(fields: [absensiId], references: [id])
+  mataKuliah    MataKuliah        @relation(fields: [mataKuliahId], references: [id])
+  dosen         Dosen             @relation(fields: [dosenId], references: [id])
+  kelas         Kelas             @relation(fields: [kelasId], references: [id])
+  pemenuhan     DetailPemenuhan[]
+
+  @@map("beban_pengganti")
+}
+
+model JadwalPengganti {
+  id                      Int               @id @default(autoincrement())
+  rosterId                Int?              @map("roster_id")
+  mataKuliahId            Int               @map("mata_kuliah_id")
+  dosenId                 Int               @map("dosen_id")
+  kelasId                 Int               @map("kelas_id")
+  ruanganId               Int               @map("ruangan_id")
+  tanggalRencana          String            @map("tanggal_rencana")
+  hari                    String
+  jamMulai                String            @map("jam_mulai")
+  jamSelesai              String            @map("jam_selesai")
+  sksDiganti              Int               @map("sks_diganti")
+  jumlahPertemuanDipenuhi Int               @default(1) @map("jumlah_pertemuan_dipenuhi")
+  statusPengganti         String            @default("TERJADWAL") @map("status_pengganti")
+  mataKuliah              MataKuliah        @relation(fields: [mataKuliahId], references: [id])
+  dosen                   Dosen             @relation(fields: [dosenId], references: [id])
+  kelas                   Kelas             @relation(fields: [kelasId], references: [id])
+  ruangan                 Ruangan           @relation(fields: [ruanganId], references: [id])
+  pemenuhan               DetailPemenuhan[]
+
+  @@map("jadwal_pengganti")
+}
+
+model DetailPemenuhan {
+  id                Int             @id @default(autoincrement())
+  jadwalPenggantiId Int             @map("jadwal_pengganti_id")
+  bebanPenggantiId  Int             @map("beban_pengganti_id")
+  sksDialokasikan   Int             @map("sks_dialokasikan")
+  statusAlokasi     String          @default("TERJADWAL") @map("status_alokasi")
+  jadwalPengganti   JadwalPengganti @relation(fields: [jadwalPenggantiId], references: [id])
+  bebanPengganti    BebanPengganti  @relation(fields: [bebanPenggantiId], references: [id])
+
+  @@map("detail_pemenuhan")
+}
+
+model AiPrediction {
+  id             Int         @id @default(autoincrement())
+  dosenId        Int         @map("dosen_id")
+  mataKuliahId   Int?        @map("mata_kuliah_id")
+  modelVersion   String      @map("model_version")
+  riskScore      Float       @map("risk_score")
+  predictedLabel String      @map("predicted_label")
+  confidence     Float
+  featuresJson   String      @default("{}") @map("features_json")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  dosen          Dosen       @relation(fields: [dosenId], references: [id])
+  mataKuliah     MataKuliah? @relation(fields: [mataKuliahId], references: [id])
+
+  @@map("ai_predictions")
+}
+
+model AiTrainingLog {
+  id             Int      @id @default(autoincrement())
+  modelName      String   @map("model_name")
+  modelVersion   String   @map("model_version")
+  algorithm      String
+  sampleCount    Int      @map("sample_count")
+  accuracy       Float?
+  precisionScore Float?   @map("precision_score")
+  recallScore    Float?   @map("recall_score")
+  loss           Float?
+  metricsJson    String   @default("{}") @map("metrics_json")
+  status         String
+  trainedAt      DateTime @default(now()) @map("trained_at")
+
+  @@map("ai_training_logs")
+}
