@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BarChart,
@@ -15,16 +16,24 @@ import {
 } from 'recharts';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   BookOpen,
   BrainCircuit,
+  CalendarCheck,
   CalendarClock,
+  CalendarDays,
+  CheckCircle2,
   ChevronRight,
   Clock,
   Filter,
+  GraduationCap,
   MapPin,
   RefreshCw,
+  TrendingUp,
   UserCheck,
+  Users,
+  UserX,
   X,
 } from 'lucide-react';
 import { api } from '../../services/api';
@@ -117,6 +126,41 @@ interface KelasOption {
   semester: number;
 }
 
+const toneStyles: Record<string, { iconBg: string; iconColor: string; value: string }> = {
+  blue: { iconBg: 'bg-blue-50', iconColor: 'text-blue-600', value: 'text-blue-600' },
+  emerald: { iconBg: 'bg-emerald-50', iconColor: 'text-emerald-600', value: 'text-emerald-600' },
+  amber: { iconBg: 'bg-amber-50', iconColor: 'text-amber-600', value: 'text-amber-600' },
+  red: { iconBg: 'bg-red-50', iconColor: 'text-red-600', value: 'text-red-600' },
+  slate: { iconBg: 'bg-slate-100', iconColor: 'text-slate-500', value: 'text-slate-900' },
+};
+
+function MetaChip({
+  icon: Icon,
+  mono,
+  children,
+}: {
+  icon?: ComponentType<{ className?: string }>;
+  mono?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 sm:px-2 sm:py-1 sm:text-[11px]">
+      {Icon && <Icon className="h-2.5 w-2.5 text-slate-400 sm:h-3 sm:w-3" />}
+      <span className={mono ? 'font-mono tabular-nums' : ''}>{children}</span>
+    </span>
+  );
+}
+
+function getCountdownTone(status: string) {
+  if (status === 'Sedang berlangsung') {
+    return { bg: 'bg-emerald-50', text: 'text-emerald-700', accent: 'bg-emerald-500' };
+  }
+  if (status === 'Sudah selesai') {
+    return { bg: 'bg-slate-100', text: 'text-slate-500', accent: 'bg-slate-300' };
+  }
+  return { bg: 'bg-blue-50', text: 'text-blue-700', accent: 'bg-blue-500' };
+}
+
 export function DashboardPage() {
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [kelasList, setKelasList] = useState<KelasOption[]>([]);
@@ -127,9 +171,10 @@ export function DashboardPage() {
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [selectedRoster, setSelectedRoster] = useState<
-    (DashboardResponse['nearest_rosters'][number] & {
-      countdown: ReturnType<typeof computeScheduleCountdown>;
-    }) | null
+    | (DashboardResponse['nearest_rosters'][number] & {
+        countdown: ReturnType<typeof computeScheduleCountdown>;
+      })
+    | null
   >(null);
 
   useEffect(() => {
@@ -176,22 +221,26 @@ export function DashboardPage() {
     return Array.from(set).sort((a, b) => a - b);
   }, [kelasList]);
 
+  const hasActiveFilters = tanggal !== '' || semester !== 'all' || kelasId !== 'all';
+
   if (loading && !data) {
     return (
       <div className="space-y-6">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-24 rounded-lg border border-slate-200 bg-white p-4" />
+        <div className="h-16 rounded-xl border border-slate-200 bg-white" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-32 rounded-xl border border-slate-200 bg-white" />
           ))}
         </div>
-        <div className="h-72 rounded-lg border border-slate-200 bg-white p-4" />
+        <div className="h-20 rounded-xl border border-slate-200 bg-white" />
+        <div className="h-72 rounded-xl border border-slate-200 bg-white" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-5 text-sm text-red-700">
+      <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
         {error}
       </div>
     );
@@ -201,52 +250,93 @@ export function DashboardPage() {
 
   const { summary, charts, replacements, pending_confirmations, ai_status } = data;
   const totalAttCount = charts.attendance.reduce((s, a) => s + a.value, 0);
+  const progressPct = Math.min(100, Math.max(0, summary.persentase_progres));
+  const sksOutstanding = summary.total_sks_tertinggal - summary.total_sks_diselesaikan;
 
-  const kpiCards = [
-    { label: 'Total Dosen Aktif', value: summary.total_dosen, unit: 'Dosen' },
-    { label: 'Total Mata Kuliah', value: summary.total_mata_kuliah, unit: 'MK' },
-    { label: 'Total Jadwal Roster', value: summary.total_jadwal, unit: 'Jadwal' },
+  const primaryKpis = [
+    {
+      label: 'Progres Perkuliahan',
+      value: `${summary.persentase_progres}%`,
+      unit: 'Target Pertemuan',
+      tone: 'blue' as const,
+      Icon: TrendingUp,
+      showProgress: true,
+      progress: progressPct,
+    },
     {
       label: 'Pertemuan Terlaksana',
       value: summary.total_pertemuan_terlaksana,
-      unit: `dari ${summary.total_target_pertemuan}`,
+      unit: `dari ${summary.total_target_pertemuan} target`,
+      tone: 'emerald' as const,
+      Icon: CalendarCheck,
+    },
+    {
+      label: 'SKS Tertinggal',
+      value: summary.total_sks_tertinggal,
+      unit: 'SKS',
+      tone: summary.total_sks_tertinggal > 0 ? ('amber' as const) : ('slate' as const),
+      Icon: AlertTriangle,
     },
     {
       label: 'Dosen Tidak Hadir',
       value: summary.total_dosen_tidak_hadir,
       unit: 'Sesi',
-      tone: summary.total_dosen_tidak_hadir > 0 ? 'text-red-600' : 'text-slate-900',
+      tone: summary.total_dosen_tidak_hadir > 0 ? ('red' as const) : ('slate' as const),
+      Icon: UserX,
     },
+  ];
+
+  const secondaryKpis = [
+    { label: 'Total Dosen', value: summary.total_dosen, unit: 'Dosen', Icon: Users },
     {
-      label: 'Total SKS Tertinggal',
-      value: summary.total_sks_tertinggal,
-      unit: 'SKS',
-      tone: summary.total_sks_tertinggal > 0 ? 'text-amber-600' : 'text-slate-900',
+      label: 'Total Mata Kuliah',
+      value: summary.total_mata_kuliah,
+      unit: 'MK',
+      Icon: GraduationCap,
     },
-    { label: 'SKS Terjadwal Pengganti', value: summary.total_sks_terjadwal_pengganti, unit: 'SKS' },
+    { label: 'Total Jadwal', value: summary.total_jadwal, unit: 'Jadwal', Icon: CalendarDays },
+    {
+      label: 'SKS Terjadwal Pengganti',
+      value: summary.total_sks_terjadwal_pengganti,
+      unit: 'SKS',
+      Icon: Clock,
+    },
     {
       label: 'SKS Pengganti Selesai',
       value: summary.total_sks_diselesaikan,
       unit: 'SKS',
-      tone: 'text-emerald-600',
-    },
-    {
-      label: 'Progres Perkuliahan',
-      value: `${summary.persentase_progres}%`,
-      unit: 'Target Pertemuan',
-      tone: 'text-blue-600',
+      Icon: CheckCircle2,
     },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
-        <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-          <Filter className="h-4 w-4 text-blue-600" />
-          <span>Filter Data Akademik</span>
+      {/* ── Page Header ─────────────────────────────────────────────── */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">Dashboard Akademik</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Ringkasan aktivitas perkuliahan, kehadiran dosen, dan progres penggantian SKS.
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          onClick={fetchDashboard}
+          className="inline-flex items-center gap-1.5 self-start rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Muat Ulang
+        </button>
+      </div>
+
+      {/* ── Filter Bar ──────────────────────────────────────────────── */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+            <Filter className="h-4 w-4 text-blue-600" />
+            <span>Filter Data</span>
+          </div>
+          <div className="hidden h-4 w-px bg-slate-200 sm:block" />
           <input
             type="date"
             value={tanggal}
@@ -278,7 +368,7 @@ export function DashboardPage() {
               </option>
             ))}
           </select>
-          {(tanggal || semester !== 'all' || kelasId !== 'all') && (
+          {hasActiveFilters && (
             <button
               type="button"
               onClick={() => {
@@ -286,64 +376,83 @@ export function DashboardPage() {
                 setSemester('all');
                 setKelasId('all');
               }}
-              className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
             >
+              <X className="h-3 w-3" />
               Reset
             </button>
           )}
-          <button
-            type="button"
-            onClick={fetchDashboard}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>Muat Ulang</span>
-          </button>
         </div>
       </div>
 
-      {/* 9 Academic KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {kpiCards.map((item) => (
-          <div
-            key={item.label}
-            className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs"
-          >
-            <p className="text-xs font-medium text-slate-500">{item.label}</p>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span
-                className={`font-mono text-2xl font-bold tabular-nums ${
-                  item.tone || 'text-slate-900'
-                }`}
-              >
-                {item.value}
-              </span>
-              <span className="text-xs text-slate-400">{item.unit}</span>
+      {/* ── Primary KPI Cards (4) ───────────────────────────────────── */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {primaryKpis.map(({ label, value, unit, tone, Icon, showProgress, progress }) => {
+          const t = toneStyles[tone];
+          return (
+            <div key={label} className="rounded-xl border border-slate-200 bg-white p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-slate-500">{label}</p>
+                  <p className={`mt-2 font-mono text-3xl font-bold tabular-nums ${t.value}`}>
+                    {value}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">{unit}</p>
+                </div>
+                <div className={`shrink-0 rounded-lg p-2 ${t.iconBg}`}>
+                  <Icon className={`h-5 w-5 ${t.iconColor}`} />
+                </div>
+              </div>
+              {showProgress && (
+                <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-blue-600 transition-all"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+              )}
             </div>
+          );
+        })}
+      </div>
+
+      {/* ── Secondary Stats Strip (5) ───────────────────────────────── */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {secondaryKpis.map(({ label, value, unit, Icon }) => (
+          <div key={label} className="rounded-lg border border-slate-200 bg-white px-4 py-3.5">
+            <div className="flex items-center gap-1.5 text-slate-400">
+              <Icon className="h-3.5 w-3.5" />
+              <p className="text-[11px] font-medium text-slate-500">{label}</p>
+            </div>
+            <p className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-slate-900">
+              {value}
+              <span className="ml-1 text-xs font-normal text-slate-400">{unit}</span>
+            </p>
           </div>
         ))}
       </div>
 
-      {/* Pending Confirmation Alert + AI Insights Row */}
+      {/* ── Pending Confirmations + AI Insights ─────────────────────── */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 text-amber-600" />
-              <h2 className="text-sm font-semibold text-slate-900">
-                Jadwal Belum Dikonfirmasi ({pending_confirmations.length})
-              </h2>
+              <h2 className="text-sm font-semibold text-slate-900">Jadwal Belum Dikonfirmasi</h2>
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                {pending_confirmations.length}
+              </span>
             </div>
             <Link
               to="/attendance"
               className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
             >
-              <span>Kelola Absensi</span>
+              Kelola Absensi
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
           {pending_confirmations.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-500">
+            <p className="py-8 text-center text-xs text-slate-500">
               Tidak ada jadwal yang tertunda konfirmasinya saat ini.
             </p>
           ) : (
@@ -353,15 +462,15 @@ export function DashboardPage() {
                   key={`${p.roster_id}-${p.tanggal}-${idx}`}
                   className="flex items-center justify-between gap-3 py-3 text-xs"
                 >
-                  <div>
-                    <p className="font-medium text-slate-900">{p.nama_mk}</p>
-                    <p className="text-slate-500">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-slate-900">{p.nama_mk}</p>
+                    <p className="mt-0.5 truncate text-slate-500">
                       {p.dosen_nama}
                       {p.dosen_gelar ? `, ${p.dosen_gelar}` : ''} · Kelas {p.nama_kelas} ·{' '}
                       {p.tanggal}
                     </p>
                   </div>
-                  <span className="font-mono tabular-nums text-amber-700">
+                  <span className="shrink-0 font-mono tabular-nums text-amber-700">
                     {p.jam_mulai}–{p.jam_selesai}
                   </span>
                 </div>
@@ -370,7 +479,7 @@ export function DashboardPage() {
           )}
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <BrainCircuit className="h-4 w-4 text-blue-600" />
@@ -380,55 +489,55 @@ export function DashboardPage() {
               to="/analytics"
               className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
             >
-              <span>Buka AI Analytics</span>
+              Buka Analytics
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
-          <div className="mt-3 space-y-2.5 text-xs text-slate-600">
-            <p>
-              Dataset historis kehadiran saat ini:{' '}
+          <ul className="mt-3 space-y-2.5 text-xs text-slate-600">
+            <li>
+              Dataset historis kehadiran:{' '}
               <strong className="font-mono tabular-nums text-slate-900">
                 {ai_status.sample_count}
               </strong>{' '}
               rekaman terkonfirmasi.
-            </p>
+            </li>
             {ai_status.latest_training ? (
-              <p>
+              <li>
                 Model aktif{' '}
-                <strong className="text-slate-900">{ai_status.latest_training.model_version}</strong>{' '}
+                <strong className="text-slate-900">
+                  {ai_status.latest_training.model_version}
+                </strong>{' '}
                 mencatat akurasi uji{' '}
                 <strong className="font-mono tabular-nums text-blue-700">
                   {ai_status.latest_training.accuracy}%
                 </strong>
                 .
-              </p>
+              </li>
             ) : (
-              <p className="text-slate-500">
+              <li className="text-slate-500">
                 Model prediksi TensorFlow.js belum dilatih. Catat minimal 8 sesi kehadiran pada menu
                 Kehadiran Dosen untuk mengaktifkan pelatihan model.
-              </p>
+              </li>
             )}
-            {summary.total_sks_tertinggal - summary.total_sks_diselesaikan > 0 ? (
-              <p className="text-amber-700">
+            {sksOutstanding > 0 ? (
+              <li className="text-amber-700">
                 Perhatian: Terdapat{' '}
-                <strong className="font-mono tabular-nums">
-                  {summary.total_sks_tertinggal - summary.total_sks_diselesaikan} SKS
-                </strong>{' '}
-                beban pengganti belum selesai. Gunakan Smart Rescheduling Q-Learning untuk mencari
-                slot bebas bentrok.
-              </p>
+                <strong className="font-mono tabular-nums">{sksOutstanding} SKS</strong> beban
+                pengganti belum selesai. Gunakan Smart Rescheduling Q-Learning untuk mencari slot
+                bebas bentrok.
+              </li>
             ) : (
-              <p className="text-emerald-700">
+              <li className="text-emerald-700">
                 Seluruh beban SKS pengganti berada dalam kondisi terkendali.
-              </p>
+              </li>
             )}
-          </div>
+          </ul>
         </div>
       </div>
 
-      {/* 3 Charts Grid */}
+      {/* ── Charts ──────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-5">
           <h3 className="mb-4 text-sm font-semibold text-slate-900">Grafik Kehadiran Dosen</h3>
           {totalAttCount === 0 ? (
             <div className="flex h-56 items-center justify-center text-xs text-slate-400">
@@ -462,7 +571,7 @@ export function DashboardPage() {
           )}
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-5">
           <h3 className="mb-4 text-sm font-semibold text-slate-900">
             Progres Pertemuan vs Target
           </h3>
@@ -492,10 +601,8 @@ export function DashboardPage() {
           )}
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
-          <h3 className="mb-4 text-sm font-semibold text-slate-900">
-            SKS Tertinggal & Pengganti
-          </h3>
+        <div className="rounded-xl border border-slate-200 bg-white p-5">
+          <h3 className="mb-4 text-sm font-semibold text-slate-900">SKS Tertinggal & Pengganti</h3>
           {charts.sks.length === 0 ? (
             <div className="flex h-56 items-center justify-center text-xs text-slate-400">
               Belum ada beban SKS tertinggal tercatat.
@@ -519,94 +626,130 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Nearest Rosters + Replacement Schedules */}
+      {/* ── Nearest Rosters + Replacements ──────────────────────────── */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 text-blue-600" />
-              <h2 className="text-sm font-semibold text-slate-900">Jadwal Terdekat (Real-Time)</h2>
+        {/* Jadwal Terdekat — redesigned */}
+        <div className="rounded-xl border border-slate-200 bg-white">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="shrink-0 rounded-lg bg-blue-50 p-1.5">
+                <CalendarClock className="h-4 w-4 text-blue-600" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-slate-900">Jadwal Terdekat</h2>
+                <p className="truncate text-[11px] text-slate-500">
+                  {sortedNearestRosters.length > 0
+                    ? `Real-time · ${sortedNearestRosters.length} jadwal`
+                    : 'Real-time'}
+                </p>
+              </div>
             </div>
             <Link
               to="/roster"
-              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 whitespace-nowrap"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
             >
-              <span>Smart Roster</span>
+              <span className="hidden sm:inline">Smart Roster</span>
+              <span className="sm:hidden">Roster</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
+
           {sortedNearestRosters.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-500">Belum ada jadwal aktif.</p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {sortedNearestRosters.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setSelectedRoster(r)}
-                  className="flex w-full items-center justify-between gap-2.5 rounded-md px-1.5 py-2.5 text-left transition-colors hover:bg-slate-50 active:bg-slate-100 sm:px-2 sm:py-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-[13px] font-semibold text-slate-900 sm:text-sm">
-                        {r.nama_mk}
-                      </span>
-                      {r.jenis_jadwal === 'PENGGANTI' && (
-                        <span className="shrink-0 text-[10px] font-semibold text-amber-700">
-                          · Pengganti
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 truncate text-[11px] text-slate-500 sm:text-xs">
-                      <span className="sm:hidden">
-                        R.{r.kode_ruangan} · Kls {r.nama_kelas} · {r.sks} SKS
-                      </span>
-                      <span className="hidden sm:inline">
-                        {r.dosen_nama}
-                        {r.dosen_gelar ? `, ${r.dosen_gelar}` : ''} · Kelas {r.nama_kelas} · Ruang{' '}
-                        {r.kode_ruangan}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <div className="text-right">
-                      <div className="font-mono text-[11px] font-semibold tabular-nums text-slate-900 sm:text-xs">
-                        {r.hari}, {r.jam_mulai}–{r.jam_selesai}
-                      </div>
-                      <div
-                        className={`mt-0.5 flex items-center justify-end gap-1 font-mono text-[10px] tabular-nums sm:text-[11px] ${
-                          r.countdown.status === 'Sedang berlangsung'
-                            ? 'font-semibold text-emerald-600'
-                            : r.countdown.status === 'Sudah selesai'
-                              ? 'text-slate-400'
-                              : 'text-blue-600'
-                        }`}
-                      >
-                        <Clock className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-                        <span>{r.countdown.label}</span>
-                      </div>
-                    </div>
-                    <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
-                  </div>
-                </button>
-              ))}
+            <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
+              <div className="rounded-full bg-slate-50 p-3">
+                <CalendarClock className="h-6 w-6 text-slate-300" />
+              </div>
+              <p className="text-sm font-medium text-slate-700">Belum ada jadwal aktif</p>
+              <p className="max-w-xs text-xs text-slate-500">
+                Jadwal terdekat akan muncul di sini setelah roster ditetapkan.
+              </p>
             </div>
+          ) : (
+            <ul className="space-y-2 p-3 sm:space-y-2.5 sm:p-4">
+              {sortedNearestRosters.map((r) => {
+                const tone = getCountdownTone(r.countdown.status);
+                return (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRoster(r)}
+                      className="group flex w-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white text-left transition-all hover:border-blue-300 hover:bg-slate-50/60 hover:shadow-sm active:scale-[0.995] sm:flex-row sm:items-stretch"
+                    >
+                      <div className={`h-1 w-full shrink-0 sm:h-auto sm:w-1 ${tone.accent}`} />
+
+                      <div className="flex flex-1 flex-col gap-2.5 p-3 sm:flex-row sm:items-center sm:gap-4 sm:p-3.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                              {r.kode_mk || 'MK'}
+                            </span>
+                            <h3 className="min-w-0 truncate text-[13px] font-semibold leading-tight text-slate-900 sm:text-sm">
+                              {r.nama_mk}
+                            </h3>
+                            {r.jenis_jadwal === 'PENGGANTI' && (
+                              <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                                Pengganti
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="mt-1 truncate text-[11px] text-slate-500 sm:text-xs">
+                            <UserCheck className="mr-1 inline-block h-3 w-3 -translate-y-px text-slate-400" />
+                            {r.dosen_nama}
+                            {r.dosen_gelar ? `, ${r.dosen_gelar}` : ''}
+                          </p>
+
+                          <div className="mt-2 flex flex-wrap items-center gap-1 sm:gap-1.5">
+                            <MetaChip icon={CalendarDays}>{r.hari}</MetaChip>
+                            <MetaChip icon={Clock} mono>
+                              {r.jam_mulai}–{r.jam_selesai}
+                            </MetaChip>
+                            <MetaChip icon={MapPin}>{r.kode_ruangan}</MetaChip>
+                            <MetaChip icon={BookOpen}>Kls {r.nama_kelas}</MetaChip>
+                            <MetaChip>{r.sks} SKS</MetaChip>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`flex shrink-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 sm:min-w-[104px] sm:flex-col sm:items-end sm:justify-center sm:px-3 sm:py-2 ${tone.bg}`}
+                        >
+                          <span
+                            className={`text-[9px] font-semibold uppercase tracking-wide opacity-80 sm:text-[10px] ${tone.text}`}
+                          >
+                            {r.countdown.status}
+                          </span>
+                          <span
+                            className={`font-mono text-[11px] font-bold tabular-nums sm:text-sm ${tone.text}`}
+                          >
+                            {r.countdown.label}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="hidden shrink-0 items-center pr-2 sm:flex">
+                        <ChevronRight className="h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-500" />
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h2 className="text-sm font-semibold text-slate-900">Daftar Jadwal Pengganti</h2>
             <Link
               to="/replacement"
               className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
             >
-              <span>Kelola Pengganti</span>
+              Kelola Pengganti
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
           {replacements.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-500">
+            <p className="py-8 text-center text-xs text-slate-500">
               Belum ada jadwal pengganti yang dibuat.
             </p>
           ) : (
@@ -620,7 +763,7 @@ export function DashboardPage() {
                       {jp.kode_ruangan}
                     </p>
                   </div>
-                  <div className="text-right shrink-0">
+                  <div className="shrink-0 text-right">
                     <span className="font-mono font-medium tabular-nums text-slate-900">
                       {jp.sks_diganti} SKS
                     </span>
@@ -643,21 +786,23 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Roster Detail Modal */}
+      {/* ── Roster Detail Modal ─────────────────────────────────────── */}
       {selectedRoster && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
           onClick={() => setSelectedRoster(null)}
         >
           <div
-            className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-lg"
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
               <div>
                 <p className="font-mono text-[11px] font-medium text-blue-600">
                   {selectedRoster.kode_mk || 'ROSTER'} · {selectedRoster.sks} SKS ·{' '}
-                  {selectedRoster.jenis_jadwal === 'PENGGANTI' ? 'Jadwal Pengganti' : 'Jadwal Normal'}
+                  {selectedRoster.jenis_jadwal === 'PENGGANTI'
+                    ? 'Jadwal Pengganti'
+                    : 'Jadwal Normal'}
                 </p>
                 <h3 className="mt-0.5 text-base font-semibold text-slate-900">
                   {selectedRoster.nama_mk}

@@ -4,6 +4,7 @@ import {
   BookOpen,
   Calendar,
   Clock,
+  Filter,
   List,
   MapPin,
   Pencil,
@@ -55,6 +56,22 @@ function computeEndTime(jamMulai: string, sks: number): string {
   const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
   const mm = String(totalMins % 60).padStart(2, '0');
   return `${hh}:${mm}`;
+}
+
+function countdownTone(status: string) {
+  if (status === 'Sedang berlangsung')
+    return { bg: 'bg-emerald-50', text: 'text-emerald-700', accent: 'bg-emerald-500' };
+  if (status === 'Sudah selesai')
+    return { bg: 'bg-slate-100', text: 'text-slate-500', accent: 'bg-slate-300' };
+  return { bg: 'bg-blue-50', text: 'text-blue-700', accent: 'bg-blue-500' };
+}
+
+function Chip({ children, mono }: { children: React.ReactNode; mono?: boolean }) {
+  return (
+    <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 sm:text-[11px]">
+      <span className={mono ? 'font-mono tabular-nums' : ''}>{children}</span>
+    </span>
+  );
 }
 
 export function SmartRosterPage() {
@@ -112,7 +129,6 @@ export function SmartRosterPage() {
   const [deleteTarget, setDeleteTarget] = useState<RosterItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Live 1-second countdown ticker
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -164,7 +180,6 @@ export function SmartRosterPage() {
     loadData();
   }, [loadData]);
 
-  // Real-time conflict check whenever modal form changes
   useEffect(() => {
     if (!modalOpen) return;
     const { hari, jam_mulai, jam_selesai, ruangan_id, dosen_id, kelas_id } = form;
@@ -380,18 +395,96 @@ export function SmartRosterPage() {
     return Array.from(new Set(kelasList.map((k) => k.semester))).sort((a, b) => a - b);
   }, [kelasList]);
 
+  const hasActiveFilters =
+    filterKelas !== 'all' ||
+    filterSemester !== 'all' ||
+    filterDosen !== 'all' ||
+    filterHari !== 'all' ||
+    filterJenis !== 'all';
+
+  const resetFilters = () => {
+    setFilterKelas('all');
+    setFilterSemester('all');
+    setFilterDosen('all');
+    setFilterHari('all');
+    setFilterJenis('all');
+    setPage(1);
+  };
+
   return (
     <div className="space-y-5">
-      {/* Toolbar & Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-4">
+      {/* ── Header: Title + View toggle + Actions ─────────────────── */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">Smart Roster</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Kelola jadwal perkuliahan dengan deteksi konflik real-time.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                viewMode === 'list'
+                  ? 'bg-blue-50 text-blue-700'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Daftar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('calendar')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                viewMode === 'calendar'
+                  ? 'bg-blue-50 text-blue-700'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Kalender</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCsvModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Import CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Tambah Roster</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ── Filter Bar ────────────────────────────────────────────── */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+            <Filter className="h-3.5 w-3.5 text-blue-600" />
+            <span>Filter</span>
+          </div>
+          <div className="hidden h-4 w-px bg-slate-200 sm:block" />
+
           <select
             value={filterKelas}
             onChange={(e) => {
               setFilterKelas(e.target.value);
               setPage(1);
             }}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-600 focus:outline-none"
           >
             <option value="all">Semua Kelas</option>
             {kelasList.map((k) => (
@@ -407,7 +500,7 @@ export function SmartRosterPage() {
               setFilterSemester(e.target.value);
               setPage(1);
             }}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-600 focus:outline-none"
           >
             <option value="all">Semua Semester</option>
             {semesters.map((s) => (
@@ -423,7 +516,7 @@ export function SmartRosterPage() {
               setFilterDosen(e.target.value);
               setPage(1);
             }}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-600 focus:outline-none"
           >
             <option value="all">Semua Dosen</option>
             {dosenList.map((d) => (
@@ -440,7 +533,7 @@ export function SmartRosterPage() {
               setFilterHari(e.target.value);
               setPage(1);
             }}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-600 focus:outline-none"
           >
             <option value="all">Semua Hari</option>
             {HARI_OPTIONS.map((h) => (
@@ -456,153 +549,206 @@ export function SmartRosterPage() {
               setFilterJenis(e.target.value);
               setPage(1);
             }}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-600 focus:outline-none"
           >
             <option value="all">Normal & Pengganti</option>
             <option value="NORMAL">Jadwal Normal</option>
             <option value="PENGGANTI">Jadwal Pengganti</option>
           </select>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5">
+          {hasActiveFilters && (
             <button
               type="button"
-              onClick={() => setViewMode('list')}
-              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                viewMode === 'list' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600'
-              }`}
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
-              <List className="h-3.5 w-3.5" />
-              <span>Daftar Terurut</span>
+              <X className="h-3 w-3" />
+              Reset
             </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('calendar')}
-              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                viewMode === 'calendar' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600'
-              }`}
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              <span>Kalender Mingguan</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setCsvModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>Import CSV</span>
-          </button>
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Tambah Roster</span>
-          </button>
+          )}
         </div>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
           {error}
         </div>
       )}
 
-      {/* List View */}
+      {/* ── List View ─────────────────────────────────────────────── */}
       {viewMode === 'list' ? (
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                <tr>
-                  <th className="px-4 py-3">Status & Countdown</th>
-                  <th className="px-4 py-3">Hari & Jam</th>
-                  <th className="px-4 py-3">Mata Kuliah</th>
-                  <th className="px-4 py-3">Dosen Pengampu</th>
-                  <th className="px-4 py-3">Kelas / Sem</th>
-                  <th className="px-4 py-3">Ruang</th>
-                  <th className="px-4 py-3">Jenis</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {loading ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                      Memuat jadwal roster...
-                    </td>
-                  </tr>
-                ) : pagedRosters.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
-                      Belum ada jadwal yang sesuai filter.
-                    </td>
-                  </tr>
-                ) : (
-                  pagedRosters.map((r) => (
-                    <tr
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {loading ? (
+            <div className="py-12 text-center text-xs text-slate-400">
+              Memuat jadwal roster...
+            </div>
+          ) : pagedRosters.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
+              <div className="rounded-full bg-slate-50 p-3">
+                <Calendar className="h-6 w-6 text-slate-300" />
+              </div>
+              <p className="text-sm font-medium text-slate-700">Belum ada jadwal</p>
+              <p className="max-w-xs text-xs text-slate-500">
+                Tidak ada jadwal yang sesuai filter saat ini. Coba ubah filter atau tambahkan roster
+                baru.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Desktop table */}
+              <div className="hidden overflow-x-auto lg:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                    <tr>
+                      <th className="px-4 py-3">Status & Countdown</th>
+                      <th className="px-4 py-3">Hari & Jam</th>
+                      <th className="px-4 py-3">Mata Kuliah</th>
+                      <th className="px-4 py-3">Dosen Pengampu</th>
+                      <th className="px-4 py-3">Kelas / Sem</th>
+                      <th className="px-4 py-3">Ruang</th>
+                      <th className="px-4 py-3">Jenis</th>
+                      <th className="px-4 py-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {pagedRosters.map((r) => {
+                      const tone = countdownTone(r.countdown.status);
+                      return (
+                        <tr
+                          key={r.id}
+                          onClick={() => setDetailRoster(r)}
+                          className="cursor-pointer transition-colors hover:bg-slate-50"
+                        >
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${tone.bg} ${tone.text}`}
+                            >
+                              {r.countdown.status}
+                            </span>
+                            <div className="mt-1 flex items-center gap-1 font-mono text-[11px] tabular-nums text-slate-600">
+                              <Clock className="h-3 w-3" />
+                              <span>{r.countdown.label}</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-slate-900">{r.hari}</div>
+                            <div className="font-mono tabular-nums text-slate-500">
+                              {r.jam_mulai}–{r.jam_selesai}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-slate-900">{r.nama_mk}</div>
+                            <div className="font-mono text-[11px] text-slate-500">
+                              {r.kode_mk} · {r.sks} SKS
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-slate-700">
+                            {r.dosen_nama}
+                            {r.dosen_gelar ? `, ${r.dosen_gelar}` : ''}
+                          </td>
+                          <td className="px-4 py-3 font-mono tabular-nums text-slate-700">
+                            {r.nama_kelas} / Sem {r.semester}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-slate-700">{r.kode_ruangan}</td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                                r.jenis_jadwal === 'PENGGANTI'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-blue-50 text-blue-700'
+                              }`}
+                            >
+                              {r.jenis_jadwal === 'PENGGANTI' ? 'Pengganti' : 'Normal'}
+                            </span>
+                          </td>
+                          <td
+                            className="px-4 py-3 text-right"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(r)}
+                              className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                              title="Edit roster"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(r)}
+                              className="ml-1 rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                              title="Nonaktifkan roster"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile/tablet cards */}
+              <div className="space-y-2 p-3 lg:hidden">
+                {pagedRosters.map((r) => {
+                  const tone = countdownTone(r.countdown.status);
+                  return (
+                    <div
                       key={r.id}
                       onClick={() => setDetailRoster(r)}
-                      className="cursor-pointer hover:bg-slate-50"
+                      className="cursor-pointer rounded-lg border border-slate-200 bg-white p-3 transition-colors hover:border-blue-300 hover:bg-slate-50/60"
                     >
-                      <td className="px-4 py-3">
-                        <div
-                          className={`font-medium ${
-                            r.countdown.status === 'Sedang berlangsung'
-                              ? 'text-emerald-600'
-                              : r.countdown.status === 'Sudah selesai'
-                                ? 'text-slate-400'
-                                : 'text-blue-600'
-                          }`}
-                        >
-                          {r.countdown.status}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                              {r.kode_mk}
+                            </span>
+                            <h3 className="min-w-0 truncate text-[13px] font-semibold leading-tight text-slate-900">
+                              {r.nama_mk}
+                            </h3>
+                            {r.jenis_jadwal === 'PENGGANTI' && (
+                              <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">
+                                Pengganti
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 truncate text-[11px] text-slate-500">
+                            {r.dosen_nama}
+                            {r.dosen_gelar ? `, ${r.dosen_gelar}` : ''}
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-1">
+                            <Chip>{r.hari}</Chip>
+                            <Chip mono>
+                              {r.jam_mulai}–{r.jam_selesai}
+                            </Chip>
+                            <Chip>R.{r.kode_ruangan}</Chip>
+                            <Chip>{r.nama_kelas}</Chip>
+                            <Chip>{r.sks} SKS</Chip>
+                          </div>
                         </div>
-                        <div className="mt-0.5 flex items-center gap-1 font-mono text-[11px] tabular-nums text-slate-600">
-                          <Clock className="h-3 w-3" />
-                          <span>{r.countdown.label}</span>
+                        <div className="shrink-0 text-right">
+                          <span
+                            className={`inline-block rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${tone.bg} ${tone.text}`}
+                          >
+                            {r.countdown.status}
+                          </span>
+                          <p
+                            className={`mt-1 font-mono text-[11px] font-bold tabular-nums ${tone.text}`}
+                          >
+                            {r.countdown.label}
+                          </p>
                         </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{r.hari}</div>
-                        <div className="font-mono tabular-nums text-slate-500">
-                          {r.jam_mulai}–{r.jam_selesai}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{r.nama_mk}</div>
-                        <div className="font-mono text-[11px] text-slate-500">
-                          {r.kode_mk} · {r.sks} SKS
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">
-                        {r.dosen_nama}
-                        {r.dosen_gelar ? `, ${r.dosen_gelar}` : ''}
-                      </td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-slate-700">
-                        {r.nama_kelas} / Sem {r.semester}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-slate-700">{r.kode_ruangan}</td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                            r.jenis_jadwal === 'PENGGANTI'
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'bg-blue-50 text-blue-700'
-                          }`}
-                        >
-                          {r.jenis_jadwal === 'PENGGANTI' ? 'Jadwal Pengganti' : 'Jadwal Normal'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      </div>
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-2 flex items-center justify-end gap-1 border-t border-slate-100 pt-2"
+                      >
                         <button
                           type="button"
                           onClick={() => openEditModal(r)}
-                          className="mr-2 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                          className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
                           title="Edit roster"
                         >
                           <Pencil className="h-3.5 w-3.5" />
@@ -610,18 +756,18 @@ export function SmartRosterPage() {
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(r)}
-                          className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                          className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
                           title="Nonaktifkan roster"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
           <Pagination
             page={page}
             pageSize={pageSize}
@@ -630,8 +776,8 @@ export function SmartRosterPage() {
           />
         </div>
       ) : (
-        /* Weekly Calendar View */
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 lg:grid-cols-6">
+        /* ── Weekly Calendar View ──────────────────────────────── */
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
           {HARI_OPTIONS.map((hari) => {
             const dayItems = sortedRosters
               .filter((r) => r.hari === hari)
@@ -639,44 +785,61 @@ export function SmartRosterPage() {
             return (
               <div
                 key={hari}
-                className="flex flex-col rounded-lg border border-slate-200 bg-white"
+                className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white"
               >
-                <div className="border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-800">
-                  {hari} ({dayItems.length})
+                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-3 py-2.5">
+                  <span className="text-xs font-semibold text-slate-800">{hari}</span>
+                  <span className="rounded-full bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-slate-600 ring-1 ring-slate-200">
+                    {dayItems.length}
+                  </span>
                 </div>
                 <div className="flex-1 space-y-2 p-2.5">
                   {dayItems.length === 0 ? (
-                    <p className="py-6 text-center text-[11px] text-slate-400">Kosong</p>
+                    <div className="flex flex-col items-center justify-center gap-1 py-8 text-center">
+                      <Calendar className="h-4 w-4 text-slate-300" />
+                      <p className="text-[11px] text-slate-400">Kosong</p>
+                    </div>
                   ) : (
-                    dayItems.map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={() => setDetailRoster(item)}
-                        className="cursor-pointer rounded-md border border-slate-200 bg-white p-2.5 text-xs hover:border-blue-300 hover:bg-slate-50"
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono text-[11px] font-semibold tabular-nums text-blue-700">
-                            {item.jam_mulai}–{item.jam_selesai}
-                          </span>
-                          <span
-                            className={`text-[10px] font-medium ${
-                              item.jenis_jadwal === 'PENGGANTI'
-                                ? 'text-amber-700'
-                                : 'text-slate-500'
-                            }`}
-                          >
-                            {item.jenis_jadwal}
-                          </span>
-                        </div>
-                        <p className="mt-1 font-medium text-slate-900">{item.nama_mk}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {item.dosen_nama} · {item.nama_kelas} · R.{item.kode_ruangan}
-                        </p>
-                        <p className="mt-1 font-mono text-[10px] tabular-nums text-slate-500">
-                          {item.countdown.label}
-                        </p>
-                      </div>
-                    ))
+                    dayItems.map((item) => {
+                      const tone = countdownTone(item.countdown.status);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setDetailRoster(item)}
+                          className={`group flex w-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white text-left transition-all hover:border-blue-300 hover:bg-slate-50 hover:shadow-sm`}
+                        >
+                          <div className={`h-0.5 w-full ${tone.accent}`} />
+                          <div className="p-2.5">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-mono text-[11px] font-semibold tabular-nums text-blue-700">
+                                {item.jam_mulai}–{item.jam_selesai}
+                              </span>
+                              {item.jenis_jadwal === 'PENGGANTI' && (
+                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">
+                                  P
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 truncate text-xs font-semibold text-slate-900">
+                              {item.nama_mk}
+                            </p>
+                            <p className="mt-0.5 truncate text-[10px] text-slate-500">
+                              {item.dosen_nama}
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                              <Chip>R.{item.kode_ruangan}</Chip>
+                              <Chip>{item.nama_kelas}</Chip>
+                            </div>
+                            <p
+                              className={`mt-1.5 font-mono text-[10px] tabular-nums ${tone.text}`}
+                            >
+                              {item.countdown.label}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -685,10 +848,10 @@ export function SmartRosterPage() {
         </div>
       )}
 
-      {/* Add/Edit Modal with Real-time Conflict Detection */}
+      {/* ── Add/Edit Modal ───────────────────────────────────────── */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white shadow-lg">
+          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-lg">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <h3 className="text-base font-semibold text-slate-900">
                 {editingId ? 'Edit Jadwal Roster' : 'Tambah Jadwal Roster'}
@@ -703,12 +866,14 @@ export function SmartRosterPage() {
             </div>
             <form onSubmit={handleSave} noValidate className="space-y-3.5 px-5 py-4">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Mata Kuliah *</label>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Mata Kuliah <span className="text-red-500">*</span>
+                </label>
                 <select
                   required
                   value={form.mata_kuliah_id}
                   onChange={(e) => handleMkChange(e.target.value)}
-                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
                 >
                   <option value="">-- Pilih Mata Kuliah --</option>
                   {mkList.map((m) => (
@@ -721,12 +886,14 @@ export function SmartRosterPage() {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Dosen *</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Dosen <span className="text-red-500">*</span>
+                  </label>
                   <select
                     required
                     value={form.dosen_id}
                     onChange={(e) => setForm({ ...form, dosen_id: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
                   >
                     <option value="">-- Pilih Dosen --</option>
                     {dosenList.map((d) => (
@@ -738,7 +905,9 @@ export function SmartRosterPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Kelas *</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Kelas <span className="text-red-500">*</span>
+                  </label>
                   <select
                     required
                     value={form.kelas_id}
@@ -750,7 +919,7 @@ export function SmartRosterPage() {
                         semester: k ? k.semester : form.semester,
                       });
                     }}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
                   >
                     <option value="">-- Pilih Kelas --</option>
                     {kelasList.map((k) => (
@@ -764,12 +933,14 @@ export function SmartRosterPage() {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Hari *</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Hari <span className="text-red-500">*</span>
+                  </label>
                   <select
                     required
                     value={form.hari}
                     onChange={(e) => setForm({ ...form, hari: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
                   >
                     <option value="">-- Pilih Hari --</option>
                     {HARI_OPTIONS.map((h) => (
@@ -780,25 +951,28 @@ export function SmartRosterPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Jam Mulai *</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Jam Mulai <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="time"
                     required
                     value={form.jam_mulai}
                     onChange={(e) => handleStartTimeChange(e.target.value)}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm"
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-blue-600 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Jam Selesai <span className="text-[11px] font-normal text-blue-600">(Otomatis)</span>
+                    Jam Selesai{' '}
+                    <span className="text-[11px] font-normal text-blue-600">(Otomatis)</span>
                   </label>
                   <input
                     type="time"
                     required
                     value={form.jam_selesai}
                     onChange={(e) => setForm({ ...form, jam_selesai: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-sm focus:border-blue-600 focus:outline-none"
                   />
                   <p className="mt-1 text-[10px] text-slate-500">
                     {form.sks} SKS = {Number(form.sks || 2) * 45} menit
@@ -808,12 +982,14 @@ export function SmartRosterPage() {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Ruangan *</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Ruangan <span className="text-red-500">*</span>
+                  </label>
                   <select
                     required
                     value={form.ruangan_id}
                     onChange={(e) => setForm({ ...form, ruangan_id: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
                   >
                     <option value="">-- Pilih Ruangan --</option>
                     {ruanganList
@@ -834,7 +1010,7 @@ export function SmartRosterPage() {
                     required
                     value={form.sks}
                     onChange={(e) => handleSksChange(Number(e.target.value))}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm"
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-blue-600 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -842,7 +1018,7 @@ export function SmartRosterPage() {
                   <select
                     value={form.jenis_jadwal}
                     onChange={(e) => setForm({ ...form, jenis_jadwal: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
                   >
                     <option value="NORMAL">Jadwal Normal</option>
                     <option value="PENGGANTI">Jadwal Pengganti</option>
@@ -851,12 +1027,12 @@ export function SmartRosterPage() {
               </div>
 
               {conflicts.length > 0 && (
-                <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  <div className="mb-1 flex items-center gap-1.5 font-semibold">
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-4 w-4 text-amber-600" />
                     <span>Konflik Jadwal Terdeteksi</span>
                   </div>
-                  <ul className="list-disc pl-4 space-y-0.5">
+                  <ul className="list-disc space-y-0.5 pl-4">
                     {conflicts.map((c, idx) => (
                       <li key={idx}>
                         <strong>{c.type}:</strong> {c.message}
@@ -867,7 +1043,7 @@ export function SmartRosterPage() {
               )}
 
               {formError && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
                   {formError}
                 </div>
               )}
@@ -893,10 +1069,10 @@ export function SmartRosterPage() {
         </div>
       )}
 
-      {/* CSV Import Modal */}
+      {/* ── CSV Import Modal ─────────────────────────────────────── */}
       {csvModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-xl rounded-lg border border-slate-200 bg-white shadow-lg">
+          <div className="w-full max-w-xl rounded-xl border border-slate-200 bg-white shadow-lg">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <h3 className="text-base font-semibold text-slate-900">Import Roster via CSV</h3>
               <button
@@ -909,22 +1085,25 @@ export function SmartRosterPage() {
             </div>
             <form onSubmit={handleCsvImport} className="space-y-3.5 px-5 py-4">
               <p className="text-xs text-slate-600">
-                Format kolom: <code>Kelas, Semester, Mata kuliah, SKS, Dosen, Hari, Jam, Ruang</code>
+                Format kolom:{' '}
+                <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px]">
+                  Kelas, Semester, Mata kuliah, SKS, Dosen, Hari, Jam, Ruang
+                </code>
               </p>
               <input
                 type="file"
                 accept=".csv,.txt"
                 onChange={handleFileUpload}
-                className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border file:border-slate-200 file:bg-slate-50 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700"
+                className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border file:border-slate-200 file:bg-slate-50 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 file:hover:bg-slate-100"
               />
               <textarea
                 rows={6}
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
-                className="w-full rounded-md border border-slate-300 p-3 font-mono text-xs text-slate-800"
+                className="w-full rounded-md border border-slate-300 p-3 font-mono text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
               />
               {csvError && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
                   {csvError}
                 </div>
               )}
@@ -932,7 +1111,7 @@ export function SmartRosterPage() {
                 <button
                   type="button"
                   onClick={() => setCsvModalOpen(false)}
-                  className="rounded-md border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700"
+                  className="rounded-md border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Batal
                 </button>
@@ -959,13 +1138,14 @@ export function SmartRosterPage() {
         onCancel={() => setDeleteTarget(null)}
       />
 
+      {/* ── Detail Modal ─────────────────────────────────────────── */}
       {detailRoster && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
           onClick={() => setDetailRoster(null)}
         >
           <div
-            className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-lg"
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
@@ -987,7 +1167,7 @@ export function SmartRosterPage() {
               </button>
             </div>
             <div className="space-y-3 px-5 py-4 text-xs">
-              <div className="flex items-start gap-3 rounded-md border border-slate-100 bg-slate-50 p-3">
+              <div className="flex items-start gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3">
                 <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
                 <div>
                   <p className="text-[11px] text-slate-500">Dosen Pengampu</p>
@@ -998,7 +1178,7 @@ export function SmartRosterPage() {
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-md border border-slate-200 p-3">
+                <div className="rounded-lg border border-slate-200 p-3">
                   <p className="flex items-center gap-1 text-[11px] text-slate-500">
                     <Clock className="h-3.5 w-3.5 text-slate-400" />
                     <span>Hari & Jam</span>
@@ -1010,7 +1190,7 @@ export function SmartRosterPage() {
                     {detailRoster.countdown.label}
                   </p>
                 </div>
-                <div className="rounded-md border border-slate-200 p-3">
+                <div className="rounded-lg border border-slate-200 p-3">
                   <p className="flex items-center gap-1 text-[11px] text-slate-500">
                     <MapPin className="h-3.5 w-3.5 text-slate-400" />
                     <span>Ruangan</span>
@@ -1021,7 +1201,7 @@ export function SmartRosterPage() {
                   <p className="mt-0.5 text-[11px] text-slate-500">{detailRoster.nama_ruangan}</p>
                 </div>
               </div>
-              <div className="flex items-center justify-between rounded-md border border-slate-200 p-3">
+              <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
                 <div className="flex items-center gap-2 text-slate-600">
                   <BookOpen className="h-4 w-4 text-slate-400" />
                   <span>Kelas & Semester</span>
