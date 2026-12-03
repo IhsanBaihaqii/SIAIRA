@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Search, Pencil, Trash2, X } from 'lucide-react';
+import { Download, Plus, Search, Pencil, Trash2, Upload, X, CheckCircle2 } from 'lucide-react';
 import { api } from '../../services/api';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Pagination } from '../../components/Pagination';
@@ -60,6 +60,7 @@ export function MasterDataPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formState, setFormState] = useState<Record<string, string | number>>({});
@@ -68,6 +69,15 @@ export function MasterDataPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; label: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const [exporting, setExporting] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importJsonText, setImportJsonText] = useState('');
+  const [importError, setImportError] = useState('');
+  const [importing, setImporting] = useState(false);
+
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -186,6 +196,84 @@ export function MasterDataPage() {
     }
   };
 
+  const handleExportJson = async () => {
+    setExporting(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const res = await api.get<Record<string, unknown>>('/master/export');
+      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `smart-academic-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setSuccessMsg('Data akademik berhasil diexport ke file JSON.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Gagal mengekspor data JSON.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      if (typeof ev.target?.result === 'string') {
+        setImportJsonText(ev.target.result);
+        setImportError('');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleImportJson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setImporting(true);
+    setImportError('');
+    setSuccessMsg('');
+    try {
+      const parsed = JSON.parse(importJsonText);
+      const res = await api.post<{ message: string }>('/master/import', parsed);
+      setImportModalOpen(false);
+      setImportJsonText('');
+      setSuccessMsg(res.data.message || 'Data JSON berhasil diimpor.');
+      await loadAll();
+    } catch (err: unknown) {
+      setImportError(
+        err instanceof SyntaxError
+          ? 'Format JSON tidak valid. Pastikan kurung dan koma JSON benar.'
+          : err instanceof Error
+            ? err.message
+            : 'Gagal mengimpor data JSON.'
+      );
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleConfirmResetAll = async () => {
+    setResetting(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const res = await api.delete<{ message: string }>('/master/reset');
+      setResetConfirmOpen(false);
+      setSuccessMsg(res.data.message || 'Seluruh data akademik telah dihapus.');
+      await loadAll();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus semua data.');
+      setResetConfirmOpen(false);
+    } finally {
+      setResetting(false);
+    }
+  };
+
   const q = search.toLowerCase().trim();
   const filteredRows = (() => {
     if (tab === 'dosen') {
@@ -250,7 +338,7 @@ export function MasterDataPage() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
@@ -261,9 +349,37 @@ export function MasterDataPage() {
                 setPage(1);
               }}
               placeholder="Cari data..."
-              className="w-52 rounded-md border border-slate-200 bg-white py-2 pr-3 pl-8 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
+              className="w-44 sm:w-52 rounded-md border border-slate-200 bg-white py-2 pr-3 pl-8 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
             />
           </div>
+          <button
+            type="button"
+            onClick={handleExportJson}
+            disabled={exporting}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{exporting ? 'Exporting...' : 'Export JSON'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setImportError('');
+              setImportModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Import JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setResetConfirmOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 whitespace-nowrap shrink-0"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Hapus Semua Data</span>
+          </button>
           <button
             type="button"
             onClick={openCreateModal}
@@ -274,6 +390,22 @@ export function MasterDataPage() {
           </button>
         </div>
       </div>
+
+      {successMsg && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span>{successMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg('')}
+            className="text-emerald-700 hover:text-emerald-900"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
@@ -851,6 +983,76 @@ export function MasterDataPage() {
         loading={deleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      {/* Import JSON Modal */}
+      {importModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-xl rounded-lg border border-slate-200 bg-white shadow-lg">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h3 className="text-base font-semibold text-slate-900">Import Data Akademik (JSON)</h3>
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleImportJson} className="space-y-3.5 px-5 py-4">
+              <p className="text-xs text-slate-600">
+                Pilih file <code>.json</code> atau tempel isi JSON yang berisi struktur{' '}
+                <code>lecturers, courses, rosters, rooms</code>. Proses ini menggantikan data master
+                dan jadwal saat ini.
+              </p>
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportFileChange}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border file:border-slate-200 file:bg-slate-50 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700"
+              />
+              <textarea
+                rows={8}
+                required
+                value={importJsonText}
+                onChange={(e) => setImportJsonText(e.target.value)}
+                placeholder='{ "lecturers": [...], "courses": [...], "rosters": [...], "rooms": [...] }'
+                className="w-full rounded-md border border-slate-300 p-3 font-mono text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
+              />
+              {importError && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {importError}
+                </div>
+              )}
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setImportModalOpen(false)}
+                  className="rounded-md border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={importing || !importJsonText.trim()}
+                  className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {importing ? 'Mengimpor...' : 'Import JSON'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal
+        open={resetConfirmOpen}
+        title="Hapus Seluruh Data Akademik"
+        message="Semua data dosen, kelas, mata kuliah, ruangan, jadwal roster, absensi, dan jadwal pengganti akan dihapus permanen. Pastikan Anda sudah melakukan Export JSON jika diperlukan."
+        confirmLabel="Ya, Hapus Semua"
+        loading={resetting}
+        onConfirm={handleConfirmResetAll}
+        onCancel={() => setResetConfirmOpen(false)}
       />
     </div>
   );

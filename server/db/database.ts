@@ -217,61 +217,74 @@ export function initDatabase() {
 function seedInitialData() {
   const rosterCount = (db.prepare('SELECT COUNT(*) as c FROM roster').get() as { c: number }).c;
   const dosenCount = (db.prepare('SELECT COUNT(*) as c FROM dosen').get() as { c: number }).c;
+  const absCount = (db.prepare('SELECT COUNT(*) as c FROM absensi_dosen').get() as { c: number }).c;
+  const hasOldSeedMk = Boolean(
+    db.prepare("SELECT id FROM mata_kuliah WHERE kode_mk = 'MK-501'").get()
+  );
 
-  // Seed ONLY the exact initial roster data specified in the user brief (Section 5)
-  if (rosterCount === 0 && dosenCount === 0) {
+  // Cleanly upgrade the unmodified 2-item placeholder seed to the full 7-course dataset
+  if (rosterCount === 2 && dosenCount === 2 && absCount === 0 && hasOldSeedMk) {
+    db.transaction(() => {
+      db.prepare('DELETE FROM roster').run();
+      db.prepare('DELETE FROM mata_kuliah').run();
+      db.prepare('DELETE FROM ruangan').run();
+      db.prepare('DELETE FROM kelas').run();
+      db.prepare('DELETE FROM dosen').run();
+    })();
+  }
+
+  const currentRosterCount = (db.prepare('SELECT COUNT(*) as c FROM roster').get() as { c: number }).c;
+  const currentDosenCount = (db.prepare('SELECT COUNT(*) as c FROM dosen').get() as { c: number }).c;
+
+  if (currentRosterCount === 0 && currentDosenCount === 0) {
     const tx = db.transaction(() => {
-      const d1 = db
-        .prepare(
-          'INSERT INTO dosen (nidn, nama, gelar, email, telepon, status_aktif) VALUES (?, ?, ?, ?, ?, ?)'
-        )
-        .run('0110058901', 'Arpan', 'M.Kom', 'arpan@smartacademic.ac.id', '081270001001', 1);
-
-      const d2 = db
-        .prepare(
-          'INSERT INTO dosen (nidn, nama, gelar, email, telepon, status_aktif) VALUES (?, ?, ?, ?, ?, ?)'
-        )
-        .run('0115088202', 'Dr. Ilham Rhoni Tampubolon', 'M.M', 'ilham.rhoni@smartacademic.ac.id', '081270001002', 1);
+      const insertDosen = db.prepare(
+        'INSERT INTO dosen (nidn, nama, gelar, email, telepon, status_aktif) VALUES (?, ?, ?, ?, ?, 1)'
+      );
+      const d1 = insertDosen.run('0110058901', 'Arpan', 'M.Kom', '', '').lastInsertRowid;
+      const d2 = insertDosen.run('0115088202', 'Dr. Ilham Rhoni Tampubolon', 'M.M', '', '').lastInsertRowid;
+      const d3 = insertDosen.run('000108292', 'Thetty Surienty Rajagukguk', 'M.Ak', '', '').lastInsertRowid;
+      const d4 = insertDosen.run('5142881001', 'Andree Rizky Yuliansyah Siregar', 'M.Kom', '', '').lastInsertRowid;
+      const d5 = insertDosen.run('815190153', 'M. Suhada WD', 'M.Kom', '', '').lastInsertRowid;
+      const d6 = insertDosen.run('9152011253', 'Muhammad Fathoni', 'M.Si', '', '').lastInsertRowid;
+      const d7 = insertDosen.run('715292215', 'Reza Alamsyah', 'M.Kom', '', '').lastInsertRowid;
 
       const k1 = db
-        .prepare(
-          'INSERT INTO kelas (nama_kelas, semester, tahun_akademik, program_studi) VALUES (?, ?, ?, ?)'
-        )
-        .run('24M11', 5, '2026/2027', 'Sistem Informasi');
+        .prepare('INSERT INTO kelas (nama_kelas, semester, tahun_akademik, program_studi) VALUES (?, ?, ?, ?)')
+        .run('24M11', 5, '2026/2027', 'Sistem Informasi').lastInsertRowid;
 
-      const r1 = db
-        .prepare(
-          'INSERT INTO ruangan (kode_ruangan, nama_ruangan, kapasitas, lokasi, status_ruangan) VALUES (?, ?, ?, ?, ?)'
-        )
-        .run('302', 'Ruang 302', 40, 'Gedung Kuliah Lt. 3', 'TERSEDIA');
+      const insertRuang = db.prepare(
+        'INSERT INTO ruangan (kode_ruangan, nama_ruangan, kapasitas, lokasi, status_ruangan) VALUES (?, ?, ?, ?, ?)'
+      );
+      const r302 = insertRuang.run('302', 'Ruang 302', 40, 'Lantai 3', 'TERSEDIA').lastInsertRowid;
+      const r202 = insertRuang.run('202', 'Ruang 202', 40, 'Lantai 2', 'TERSEDIA').lastInsertRowid;
+      const rLab3 = insertRuang.run('LAB3', 'Lab 3', 40, 'Lantai 3', 'TERSEDIA').lastInsertRowid;
+      insertRuang.run('201', 'Ruang 201', 40, 'Lantai 2', 'TERSEDIA');
+      insertRuang.run('301', 'Ruang 301', 40, 'Lantai 3', 'TERSEDIA');
+      const r204 = insertRuang.run('204', 'Ruang 204', 40, 'Lantai 2', 'TERSEDIA').lastInsertRowid;
 
-      const r2 = db
-        .prepare(
-          'INSERT INTO ruangan (kode_ruangan, nama_ruangan, kapasitas, lokasi, status_ruangan) VALUES (?, ?, ?, ?, ?)'
-        )
-        .run('202', 'Ruang 202', 40, 'Gedung Kuliah Lt. 2', 'TERSEDIA');
+      const insertMk = db.prepare(
+        'INSERT INTO mata_kuliah (kode_mk, nama_mk, sks, dosen_id, kelas_id, target_pertemuan) VALUES (?, ?, ?, ?, ?, 17)'
+      );
+      const mk1 = insertMk.run('MBB601203', 'Bahasa Indonesia', 2, d1, k1).lastInsertRowid;
+      const mk2 = insertMk.run('MPB401204', 'Etika Profesi', 2, d2, k1).lastInsertRowid;
+      const mk3 = insertMk.run('MPB401202', 'Sistem Informasi Akuntansi', 2, d3, k1).lastInsertRowid;
+      const mk4 = insertMk.run('MKB601223', 'Technopreneurship', 2, d4, k1).lastInsertRowid;
+      const mk5 = insertMk.run('MKB401218', 'Rekayasa Perangkat Lunak', 2, d6, k1).lastInsertRowid;
+      const mk6 = insertMk.run('MPB501203', 'Sistem Informasi Manajemen', 2, d5, k1).lastInsertRowid;
+      const mk7 = insertMk.run('MKK401209', 'Manajemen Sumberdaya Informasi', 2, d7, k1).lastInsertRowid;
 
-      const mk1 = db
-        .prepare(
-          'INSERT INTO mata_kuliah (kode_mk, nama_mk, sks, dosen_id, kelas_id, target_pertemuan) VALUES (?, ?, ?, ?, ?, ?)'
-        )
-        .run('MK-501', 'Bahasa Indonesia', 2, d1.lastInsertRowid, k1.lastInsertRowid, 17);
-
-      const mk2 = db
-        .prepare(
-          'INSERT INTO mata_kuliah (kode_mk, nama_mk, sks, dosen_id, kelas_id, target_pertemuan) VALUES (?, ?, ?, ?, ?, ?)'
-        )
-        .run('MK-502', 'Etika Profesi', 2, d2.lastInsertRowid, k1.lastInsertRowid, 17);
-
-      db.prepare(
+      const insertRoster = db.prepare(
         `INSERT INTO roster (mata_kuliah_id, dosen_id, kelas_id, ruangan_id, semester, hari, jam_mulai, jam_selesai, sks, jenis_jadwal, status_aktif)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NORMAL', 1)`
-      ).run(mk1.lastInsertRowid, d1.lastInsertRowid, k1.lastInsertRowid, r1.lastInsertRowid, 5, 'Jumat', '09:00', '10:30', 2);
-
-      db.prepare(
-        `INSERT INTO roster (mata_kuliah_id, dosen_id, kelas_id, ruangan_id, semester, hari, jam_mulai, jam_selesai, sks, jenis_jadwal, status_aktif)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NORMAL', 1)`
-      ).run(mk2.lastInsertRowid, d2.lastInsertRowid, k1.lastInsertRowid, r2.lastInsertRowid, 5, 'Jumat', '10:30', '12:00', 2);
+         VALUES (?, ?, ?, ?, 5, ?, ?, ?, 2, 'NORMAL', 1)`
+      );
+      insertRoster.run(mk1, d1, k1, r302, 'Jumat', '09:00', '10:30');
+      insertRoster.run(mk2, d2, k1, r202, 'Jumat', '14:00', '15:30');
+      insertRoster.run(mk3, d3, k1, rLab3, 'Jumat', '10:30', '12:00');
+      insertRoster.run(mk4, d4, k1, r302, 'Sabtu', '09:00', '10:30');
+      insertRoster.run(mk6, d5, k1, r202, 'Sabtu', '15:30', '17:00');
+      insertRoster.run(mk5, d6, k1, r302, 'Sabtu', '10:30', '12:00');
+      insertRoster.run(mk7, d7, k1, r204, 'Sabtu', '14:00', '15:30');
     });
 
     tx();

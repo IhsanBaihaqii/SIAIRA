@@ -309,4 +309,303 @@ router.delete('/ruangan/:id', (req, res) => {
   }
 });
 
+// ================= EXPORT / IMPORT / RESET DATA =================
+router.get('/export', (_req, res) => {
+  const lecturers = db
+    .prepare(
+      `SELECT d.id, d.nidn, d.nama, d.gelar, d.email, d.telepon, d.status_aktif,
+        (SELECT COUNT(*) FROM absensi_dosen a WHERE a.dosen_id = d.id AND a.status_kehadiran = 'HADIR') AS hadir,
+        (SELECT COUNT(*) FROM absensi_dosen a WHERE a.dosen_id = d.id AND a.status_kehadiran = 'TIDAK_HADIR') AS tidak_hadir,
+        COALESCE((SELECT SUM(b.sks_tertinggal) FROM beban_pengganti b WHERE b.dosen_id = d.id), 0) AS total_sks_tertinggal,
+        COALESCE((SELECT SUM(b.sks_terjadwal) FROM beban_pengganti b WHERE b.dosen_id = d.id), 0) AS sks_terjadwal,
+        COALESCE((SELECT SUM(b.sks_terlaksana) FROM beban_pengganti b WHERE b.dosen_id = d.id), 0) AS sks_terlaksana
+       FROM dosen d
+       ORDER BY d.id ASC`
+    )
+    .all();
+
+  const courses = db
+    .prepare(
+      `SELECT mk.kode_mk, mk.nama_mk, mk.sks, mk.target_pertemuan, k.nama_kelas, k.semester,
+        d.nama || CASE WHEN d.gelar != '' THEN ', ' || d.gelar ELSE '' END AS dosen,
+        (SELECT COUNT(*) FROM pertemuan p WHERE p.mata_kuliah_id = mk.id AND p.status_pertemuan = 'TERLAKSANA') AS pertemuan_terlaksana
+       FROM mata_kuliah mk
+       JOIN dosen d ON d.id = mk.dosen_id
+       JOIN kelas k ON k.id = mk.kelas_id
+       ORDER BY mk.id ASC`
+    )
+    .all();
+
+  const rosters = db
+    .prepare(
+      `SELECT r.hari, r.jam_mulai, r.jam_selesai, r.sks, r.jenis_jadwal,
+        mk.nama_mk, k.nama_kelas, ru.kode_ruangan,
+        d.nama || CASE WHEN d.gelar != '' THEN ', ' || d.gelar ELSE '' END AS dosen
+       FROM roster r
+       JOIN mata_kuliah mk ON mk.id = r.mata_kuliah_id
+       JOIN dosen d ON d.id = r.dosen_id
+       JOIN kelas k ON k.id = r.kelas_id
+       JOIN ruangan ru ON ru.id = r.ruangan_id
+       WHERE r.status_aktif = 1
+       ORDER BY r.id ASC`
+    )
+    .all();
+
+  const replacements = db
+    .prepare(
+      `SELECT jp.tanggal_rencana, jp.hari, jp.jam_mulai, jp.jam_selesai, jp.sks_diganti,
+        jp.jumlah_pertemuan_dipenuhi, jp.status_pengganti, jp.catatan,
+        mk.nama_mk, k.nama_kelas, ru.kode_ruangan,
+        d.nama || CASE WHEN d.gelar != '' THEN ', ' || d.gelar ELSE '' END AS dosen
+       FROM jadwal_pengganti jp
+       JOIN mata_kuliah mk ON mk.id = jp.mata_kuliah_id
+       JOIN dosen d ON d.id = jp.dosen_id
+       JOIN kelas k ON k.id = jp.kelas_id
+       JOIN ruangan ru ON ru.id = jp.ruangan_id
+       ORDER BY jp.id ASC`
+    )
+    .all();
+
+  const rooms = db
+    .prepare('SELECT kode_ruangan, nama_ruangan, kapasitas, lokasi, status_ruangan FROM ruangan ORDER BY id ASC')
+    .all();
+
+  const classes = db
+    .prepare('SELECT nama_kelas, semester, tahun_akademik, program_studi FROM kelas ORDER BY id ASC')
+    .all();
+
+  res.json({
+    exported_at: new Date().toISOString(),
+    lecturers,
+    courses,
+    rosters,
+    replacements,
+    rooms,
+    classes,
+  });
+});
+
+router.post('/import', (req, res) => {
+  const payload = req.body as {
+    lecturers?: Array<Record<string, unknown>>;
+    courses?: Array<Record<string, unknown>>;
+    rosters?: Array<Record<string, unknown>>;
+    rooms?: Array<Record<string, unknown>>;
+    classes?: Array<Record<string, unknown>>;
+    replacements?: Array<Record<string, unknown>>;
+  };
+
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    (!Array.isArray(payload.lecturers) &&
+      !Array.isArray(payload.courses) &&
+      !Array.isArray(payload.rosters) &&
+      !Array.isArray(payload.rooms))
+  ) {
+    res.status(400).json({
+      error: 'Format JSON tidak valid. Harus berisi lecturers, courses, rosters, atau rooms.',
+    });
+    return;
+  }
+
+  try {
+    let counts = { lecturers: 0, classes: 0, rooms: 0, courses: 0, rosters: 0 };
+    const tx = db.transaction(() => {
+      db.prepare('DELETE FROM detail_pemenuhan').run();
+      db.prepare('DELETE FROM jadwal_pengganti').run();
+      db.prepare('DELETE FROM beban_pengganti').run();
+      db.prepare('DELETE FROM absensi_dosen').run();
+      db.prepare('DELETE FROM pertemuan').run();
+      db.prepare('DELETE FROM ai_predictions').run();
+      db.prepare('DELETE FROM ai_training_logs').run();
+      db.prepare('DELETE FROM roster').run();
+      db.prepare('DELETE FROM mata_kuliah').run();
+      db.prepare('DELETE FROM ruangan').run();
+      db.prepare('DELETE FROM kelas').run();
+      db.prepare('DELETE FROM dosen').run();
+
+      const dosenMap = new Map<string, number>();
+      const splitDosenLabel = (raw: string) => {
+        const [namaPart, ...gelarParts] = String(raw || '').split(',').map((s) => s.trim());
+        return { nama: namaPart, gelar: gelarParts.join(', ') };
+      };
+
+      const insertDosen = db.prepare(
+        'INSERT INTO dosen (nidn, nama, gelar, email, telepon, status_aktif) VALUES (?, ?, ?, ?, ?, ?)'
+      );
+      for (const l of payload.lecturers || []) {
+        const nidn = String(l.nidn || `NIDN-${Date.now()}-${Math.floor(Math.random() * 1000)}`).trim();
+        const nama = String(l.nama || '').trim();
+        if (!nama) continue;
+        const gelar = String(l.gelar || '').trim();
+        const email = String(l.email || '').trim();
+        const telepon = String(l.telepon || '').trim();
+        const statusAktif = l.status_aktif === 0 ? 0 : 1;
+        const id = Number(insertDosen.run(nidn, nama, gelar, email, telepon, statusAktif).lastInsertRowid);
+        dosenMap.set(nama.toLowerCase(), id);
+        if (gelar) dosenMap.set(`${nama}, ${gelar}`.toLowerCase(), id);
+        counts.lecturers++;
+      }
+
+      const kelasMap = new Map<string, number>();
+      const insertKelas = db.prepare(
+        'INSERT INTO kelas (nama_kelas, semester, tahun_akademik, program_studi) VALUES (?, ?, ?, ?)'
+      );
+      const ensureKelas = (namaKelas: string, semester: number, tahun = '2026/2027', prodi = 'Sistem Informasi') => {
+        const key = `${namaKelas.toLowerCase()}::${semester}`;
+        const existing = kelasMap.get(key) ?? kelasMap.get(namaKelas.toLowerCase());
+        if (existing) return existing;
+        const id = Number(insertKelas.run(namaKelas, semester, tahun, prodi).lastInsertRowid);
+        kelasMap.set(key, id);
+        if (!kelasMap.has(namaKelas.toLowerCase())) kelasMap.set(namaKelas.toLowerCase(), id);
+        counts.classes++;
+        return id;
+      };
+
+      for (const cl of payload.classes || []) {
+        const nama = String(cl.nama_kelas || '').trim();
+        if (!nama) continue;
+        ensureKelas(
+          nama,
+          Number(cl.semester || 5),
+          String(cl.tahun_akademik || '2026/2027'),
+          String(cl.program_studi || 'Sistem Informasi')
+        );
+      }
+
+      const roomMap = new Map<string, number>();
+      const insertRoom = db.prepare(
+        'INSERT INTO ruangan (kode_ruangan, nama_ruangan, kapasitas, lokasi, status_ruangan) VALUES (?, ?, ?, ?, ?)'
+      );
+      for (const rm of payload.rooms || []) {
+        const kode = String(rm.kode_ruangan || '').trim();
+        if (!kode) continue;
+        const id = Number(
+          insertRoom.run(
+            kode,
+            String(rm.nama_ruangan || `Ruang ${kode}`).trim(),
+            Number(rm.kapasitas || 40),
+            String(rm.lokasi || '').trim(),
+            String(rm.status_ruangan || 'TERSEDIA')
+          ).lastInsertRowid
+        );
+        roomMap.set(kode.toLowerCase(), id);
+        counts.rooms++;
+      }
+
+      const ensureDosenByLabel = (label: string) => {
+        const norm = label.trim().toLowerCase();
+        if (dosenMap.has(norm)) return dosenMap.get(norm)!;
+        const { nama, gelar } = splitDosenLabel(label);
+        if (dosenMap.has(nama.toLowerCase())) return dosenMap.get(nama.toLowerCase())!;
+        const id = Number(
+          insertDosen.run(`NIDN-${Date.now()}-${counts.lecturers + 1}`, nama, gelar, '', '', 1).lastInsertRowid
+        );
+        dosenMap.set(nama.toLowerCase(), id);
+        if (gelar) dosenMap.set(`${nama}, ${gelar}`.toLowerCase(), id);
+        counts.lecturers++;
+        return id;
+      };
+
+      const mkMap = new Map<string, { id: number; dosen_id: number; kelas_id: number; semester: number }>();
+      const insertMk = db.prepare(
+        'INSERT INTO mata_kuliah (kode_mk, nama_mk, sks, dosen_id, kelas_id, target_pertemuan) VALUES (?, ?, ?, ?, ?, ?)'
+      );
+      for (const c of payload.courses || []) {
+        const namaMk = String(c.nama_mk || '').trim();
+        if (!namaMk) continue;
+        const kodeMk = String(c.kode_mk || `MK-${counts.courses + 101}`).trim();
+        const sks = Number(c.sks || 2);
+        const target = Number(c.target_pertemuan || 17);
+        const namaKelas = String(c.nama_kelas || '24M11').trim();
+        const semester = Number(c.semester || 5);
+        const dosenLabel = String(c.dosen || '').trim();
+        const dosenId = ensureDosenByLabel(dosenLabel || 'Dosen');
+        const kelasId = ensureKelas(namaKelas, semester);
+        const id = Number(insertMk.run(kodeMk, namaMk, sks, dosenId, kelasId, target).lastInsertRowid);
+        mkMap.set(`${namaMk.toLowerCase()}::${namaKelas.toLowerCase()}`, { id, dosen_id: dosenId, kelas_id: kelasId, semester });
+        mkMap.set(namaMk.toLowerCase(), { id, dosen_id: dosenId, kelas_id: kelasId, semester });
+        counts.courses++;
+      }
+
+      const insertRoster = db.prepare(
+        `INSERT INTO roster (mata_kuliah_id, dosen_id, kelas_id, ruangan_id, semester, hari, jam_mulai, jam_selesai, sks, jenis_jadwal, status_aktif)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+      );
+      for (const r of payload.rosters || []) {
+        const namaMk = String(r.nama_mk || '').trim();
+        const namaKelas = String(r.nama_kelas || '24M11').trim();
+        const kodeRuangan = String(r.kode_ruangan || '').trim();
+        const dosenLabel = String(r.dosen || '').trim();
+        if (!namaMk || !kodeRuangan) continue;
+
+        let roomId = roomMap.get(kodeRuangan.toLowerCase());
+        if (!roomId) {
+          roomId = Number(insertRoom.run(kodeRuangan, `Ruang ${kodeRuangan}`, 40, '', 'TERSEDIA').lastInsertRowid);
+          roomMap.set(kodeRuangan.toLowerCase(), roomId);
+          counts.rooms++;
+        }
+
+        let mkInfo = mkMap.get(`${namaMk.toLowerCase()}::${namaKelas.toLowerCase()}`) || mkMap.get(namaMk.toLowerCase());
+        if (!mkInfo) {
+          const dosenId = ensureDosenByLabel(dosenLabel || 'Dosen');
+          const kelasId = ensureKelas(namaKelas, Number(r.semester || 5));
+          const mkId = Number(
+            insertMk.run(`MK-${counts.courses + 101}`, namaMk, Number(r.sks || 2), dosenId, kelasId, 17).lastInsertRowid
+          );
+          mkInfo = { id: mkId, dosen_id: dosenId, kelas_id: kelasId, semester: Number(r.semester || 5) };
+          mkMap.set(namaMk.toLowerCase(), mkInfo);
+          counts.courses++;
+        }
+
+        const dosenId = dosenLabel ? ensureDosenByLabel(dosenLabel) : mkInfo.dosen_id;
+        insertRoster.run(
+          mkInfo.id,
+          dosenId,
+          mkInfo.kelas_id,
+          roomId,
+          mkInfo.semester,
+          String(r.hari || 'Senin').trim(),
+          String(r.jam_mulai || '08:00').trim(),
+          String(r.jam_selesai || '09:30').trim(),
+          Number(r.sks || 2),
+          String(r.jenis_jadwal || 'NORMAL')
+        );
+        counts.rosters++;
+      }
+    });
+
+    tx();
+    res.json({
+      message: `Data berhasil diimpor (${counts.lecturers} dosen, ${counts.courses} mata kuliah, ${counts.rosters} roster, ${counts.rooms} ruangan).`,
+      counts,
+    });
+  } catch (err: unknown) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Gagal mengimpor JSON.' });
+  }
+});
+
+router.delete('/reset', (_req, res) => {
+  try {
+    db.transaction(() => {
+      db.prepare('DELETE FROM detail_pemenuhan').run();
+      db.prepare('DELETE FROM jadwal_pengganti').run();
+      db.prepare('DELETE FROM beban_pengganti').run();
+      db.prepare('DELETE FROM absensi_dosen').run();
+      db.prepare('DELETE FROM pertemuan').run();
+      db.prepare('DELETE FROM ai_predictions').run();
+      db.prepare('DELETE FROM ai_training_logs').run();
+      db.prepare('DELETE FROM roster').run();
+      db.prepare('DELETE FROM mata_kuliah').run();
+      db.prepare('DELETE FROM ruangan').run();
+      db.prepare('DELETE FROM kelas').run();
+      db.prepare('DELETE FROM dosen').run();
+    })();
+    res.json({ message: 'Seluruh data akademik lokal telah dihapus.' });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Gagal menghapus data.' });
+  }
+});
+
 export default router;

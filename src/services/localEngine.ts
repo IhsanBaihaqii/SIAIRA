@@ -1,7 +1,8 @@
 // Browser-side Academic Engine (persisted in localStorage)
 // Automatically used when the app is deployed as a static site (e.g. Vercel) without an Express/SQLite server.
 
-const STORAGE_KEY = 'smart_academic_ai_local_db_v1';
+const STORAGE_KEY = 'smart_academic_ai_local_db_v2';
+const LEGACY_STORAGE_KEY = 'smart_academic_ai_local_db_v1';
 const MIN_TRAINING_SAMPLES = 8;
 const HARI_LIST = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'] as const;
 const STANDARD_START_TIMES = ['08:00', '09:30', '10:30', '13:00', '14:30', '16:00'];
@@ -171,11 +172,11 @@ interface LocalDB {
 function createInitialDb(): LocalDB {
   return {
     nextId: {
-      dosen: 3,
+      dosen: 8,
       kelas: 2,
-      mata_kuliah: 3,
-      ruangan: 3,
-      roster: 3,
+      mata_kuliah: 8,
+      ruangan: 7,
+      roster: 8,
       pertemuan: 1,
       absensi_dosen: 1,
       beban_pengganti: 1,
@@ -185,24 +186,13 @@ function createInitialDb(): LocalDB {
       ai_training_logs: 1,
     },
     dosen: [
-      {
-        id: 1,
-        nidn: '0110058901',
-        nama: 'Arpan',
-        gelar: 'M.Kom',
-        email: 'arpan@smartacademic.ac.id',
-        telepon: '081270001001',
-        status_aktif: 1,
-      },
-      {
-        id: 2,
-        nidn: '0115088202',
-        nama: 'Dr. Ilham Rhoni Tampubolon',
-        gelar: 'M.M',
-        email: 'ilham.rhoni@smartacademic.ac.id',
-        telepon: '081270001002',
-        status_aktif: 1,
-      },
+      { id: 1, nidn: '0110058901', nama: 'Arpan', gelar: 'M.Kom', email: '', telepon: '', status_aktif: 1 },
+      { id: 2, nidn: '0115088202', nama: 'Dr. Ilham Rhoni Tampubolon', gelar: 'M.M', email: '', telepon: '', status_aktif: 1 },
+      { id: 3, nidn: '000108292', nama: 'Thetty Surienty Rajagukguk', gelar: 'M.Ak', email: '', telepon: '', status_aktif: 1 },
+      { id: 4, nidn: '5142881001', nama: 'Andree Rizky Yuliansyah Siregar', gelar: 'M.Kom', email: '', telepon: '', status_aktif: 1 },
+      { id: 5, nidn: '815190153', nama: 'M. Suhada WD', gelar: 'M.Kom', email: '', telepon: '', status_aktif: 1 },
+      { id: 6, nidn: '9152011253', nama: 'Muhammad Fathoni', gelar: 'M.Si', email: '', telepon: '', status_aktif: 1 },
+      { id: 7, nidn: '715292215', nama: 'Reza Alamsyah', gelar: 'M.Kom', email: '', telepon: '', status_aktif: 1 },
     ],
     kelas: [
       {
@@ -214,72 +204,30 @@ function createInitialDb(): LocalDB {
       },
     ],
     ruangan: [
-      {
-        id: 1,
-        kode_ruangan: '302',
-        nama_ruangan: 'Ruang 302',
-        kapasitas: 40,
-        lokasi: 'Gedung Kuliah Lt. 3',
-        status_ruangan: 'TERSEDIA',
-      },
-      {
-        id: 2,
-        kode_ruangan: '202',
-        nama_ruangan: 'Ruang 202',
-        kapasitas: 40,
-        lokasi: 'Gedung Kuliah Lt. 2',
-        status_ruangan: 'TERSEDIA',
-      },
+      { id: 1, kode_ruangan: '302', nama_ruangan: 'Ruang 302', kapasitas: 40, lokasi: 'Lantai 3', status_ruangan: 'TERSEDIA' },
+      { id: 2, kode_ruangan: '202', nama_ruangan: 'Ruang 202', kapasitas: 40, lokasi: 'Lantai 2', status_ruangan: 'TERSEDIA' },
+      { id: 3, kode_ruangan: 'LAB3', nama_ruangan: 'Lab 3', kapasitas: 40, lokasi: 'Lantai 3', status_ruangan: 'TERSEDIA' },
+      { id: 4, kode_ruangan: '201', nama_ruangan: 'Ruang 201', kapasitas: 40, lokasi: 'Lantai 2', status_ruangan: 'TERSEDIA' },
+      { id: 5, kode_ruangan: '301', nama_ruangan: 'Ruang 301', kapasitas: 40, lokasi: 'Lantai 3', status_ruangan: 'TERSEDIA' },
+      { id: 6, kode_ruangan: '204', nama_ruangan: 'Ruang 204', kapasitas: 40, lokasi: 'Lantai 2', status_ruangan: 'TERSEDIA' },
     ],
     mata_kuliah: [
-      {
-        id: 1,
-        kode_mk: 'MK-501',
-        nama_mk: 'Bahasa Indonesia',
-        sks: 2,
-        dosen_id: 1,
-        kelas_id: 1,
-        target_pertemuan: 17,
-      },
-      {
-        id: 2,
-        kode_mk: 'MK-502',
-        nama_mk: 'Etika Profesi',
-        sks: 2,
-        dosen_id: 2,
-        kelas_id: 1,
-        target_pertemuan: 17,
-      },
+      { id: 1, kode_mk: 'MBB601203', nama_mk: 'Bahasa Indonesia', sks: 2, dosen_id: 1, kelas_id: 1, target_pertemuan: 17 },
+      { id: 2, kode_mk: 'MPB401204', nama_mk: 'Etika Profesi', sks: 2, dosen_id: 2, kelas_id: 1, target_pertemuan: 17 },
+      { id: 3, kode_mk: 'MPB401202', nama_mk: 'Sistem Informasi Akuntansi', sks: 2, dosen_id: 3, kelas_id: 1, target_pertemuan: 17 },
+      { id: 4, kode_mk: 'MKB601223', nama_mk: 'Technopreneurship', sks: 2, dosen_id: 4, kelas_id: 1, target_pertemuan: 17 },
+      { id: 5, kode_mk: 'MKB401218', nama_mk: 'Rekayasa Perangkat Lunak', sks: 2, dosen_id: 6, kelas_id: 1, target_pertemuan: 17 },
+      { id: 6, kode_mk: 'MPB501203', nama_mk: 'Sistem Informasi Manajemen', sks: 2, dosen_id: 5, kelas_id: 1, target_pertemuan: 17 },
+      { id: 7, kode_mk: 'MKK401209', nama_mk: 'Manajemen Sumberdaya Informasi', sks: 2, dosen_id: 7, kelas_id: 1, target_pertemuan: 17 },
     ],
     roster: [
-      {
-        id: 1,
-        mata_kuliah_id: 1,
-        dosen_id: 1,
-        kelas_id: 1,
-        ruangan_id: 1,
-        semester: 5,
-        hari: 'Jumat',
-        jam_mulai: '09:00',
-        jam_selesai: '10:30',
-        sks: 2,
-        jenis_jadwal: 'NORMAL',
-        status_aktif: 1,
-      },
-      {
-        id: 2,
-        mata_kuliah_id: 2,
-        dosen_id: 2,
-        kelas_id: 1,
-        ruangan_id: 2,
-        semester: 5,
-        hari: 'Jumat',
-        jam_mulai: '10:30',
-        jam_selesai: '12:00',
-        sks: 2,
-        jenis_jadwal: 'NORMAL',
-        status_aktif: 1,
-      },
+      { id: 1, mata_kuliah_id: 1, dosen_id: 1, kelas_id: 1, ruangan_id: 1, semester: 5, hari: 'Jumat', jam_mulai: '09:00', jam_selesai: '10:30', sks: 2, jenis_jadwal: 'NORMAL', status_aktif: 1 },
+      { id: 2, mata_kuliah_id: 2, dosen_id: 2, kelas_id: 1, ruangan_id: 2, semester: 5, hari: 'Jumat', jam_mulai: '14:00', jam_selesai: '15:30', sks: 2, jenis_jadwal: 'NORMAL', status_aktif: 1 },
+      { id: 3, mata_kuliah_id: 3, dosen_id: 3, kelas_id: 1, ruangan_id: 3, semester: 5, hari: 'Jumat', jam_mulai: '10:30', jam_selesai: '12:00', sks: 2, jenis_jadwal: 'NORMAL', status_aktif: 1 },
+      { id: 4, mata_kuliah_id: 4, dosen_id: 4, kelas_id: 1, ruangan_id: 1, semester: 5, hari: 'Sabtu', jam_mulai: '09:00', jam_selesai: '10:30', sks: 2, jenis_jadwal: 'NORMAL', status_aktif: 1 },
+      { id: 5, mata_kuliah_id: 6, dosen_id: 5, kelas_id: 1, ruangan_id: 2, semester: 5, hari: 'Sabtu', jam_mulai: '15:30', jam_selesai: '17:00', sks: 2, jenis_jadwal: 'NORMAL', status_aktif: 1 },
+      { id: 6, mata_kuliah_id: 5, dosen_id: 6, kelas_id: 1, ruangan_id: 1, semester: 5, hari: 'Sabtu', jam_mulai: '10:30', jam_selesai: '12:00', sks: 2, jenis_jadwal: 'NORMAL', status_aktif: 1 },
+      { id: 7, mata_kuliah_id: 7, dosen_id: 7, kelas_id: 1, ruangan_id: 6, semester: 5, hari: 'Sabtu', jam_mulai: '14:00', jam_selesai: '15:30', sks: 2, jenis_jadwal: 'NORMAL', status_aktif: 1 },
     ],
     pertemuan: [],
     absensi_dosen: [],
@@ -298,6 +246,20 @@ function loadDb(): LocalDB {
       const parsed = JSON.parse(raw) as LocalDB;
       if (parsed && Array.isArray(parsed.dosen) && Array.isArray(parsed.roster)) {
         return parsed;
+      }
+    }
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw) as LocalDB;
+      const isOldPlaceholder =
+        legacy &&
+        legacy.dosen?.length === 2 &&
+        legacy.roster?.length === 2 &&
+        (legacy.absensi_dosen?.length || 0) === 0 &&
+        legacy.mata_kuliah?.some((m) => m.kode_mk === 'MK-501');
+      if (legacy && Array.isArray(legacy.dosen) && !isOldPlaceholder) {
+        saveDb(legacy);
+        return legacy;
       }
     }
   } catch {
@@ -1348,6 +1310,371 @@ export async function handleLocalApiRequest(
     db.ruangan = db.ruangan.filter((r) => r.id !== id);
     saveDb(db);
     return { message: 'Ruangan berhasil dihapus.' };
+  }
+
+  // ================= EXPORT / IMPORT / RESET DATA =================
+  if (cleanPath === '/master/export' && method === 'GET') {
+    const lecturers = db.dosen.map((d) => {
+      const beban = db.beban_pengganti.filter((b) => b.dosen_id === d.id);
+      return {
+        id: d.id,
+        nidn: d.nidn,
+        nama: d.nama,
+        gelar: d.gelar,
+        email: d.email,
+        telepon: d.telepon,
+        status_aktif: d.status_aktif,
+        hadir: db.absensi_dosen.filter((a) => a.dosen_id === d.id && a.status_kehadiran === 'HADIR').length,
+        tidak_hadir: db.absensi_dosen.filter((a) => a.dosen_id === d.id && a.status_kehadiran === 'TIDAK_HADIR').length,
+        total_sks_tertinggal: beban.reduce((s, b) => s + b.sks_tertinggal, 0),
+        sks_terjadwal: beban.reduce((s, b) => s + b.sks_terjadwal, 0),
+        sks_terlaksana: beban.reduce((s, b) => s + b.sks_terlaksana, 0),
+      };
+    });
+
+    const courses = db.mata_kuliah.map((mk) => {
+      const d = db.dosen.find((ds) => ds.id === mk.dosen_id);
+      const k = db.kelas.find((kl) => kl.id === mk.kelas_id);
+      return {
+        kode_mk: mk.kode_mk,
+        nama_mk: mk.nama_mk,
+        sks: mk.sks,
+        target_pertemuan: mk.target_pertemuan,
+        nama_kelas: k?.nama_kelas || '',
+        semester: k?.semester || 5,
+        dosen: d?.gelar ? `${d.nama}, ${d.gelar}` : d?.nama || '',
+        pertemuan_terlaksana: db.pertemuan.filter(
+          (p) => p.mata_kuliah_id === mk.id && p.status_pertemuan === 'TERLAKSANA'
+        ).length,
+      };
+    });
+
+    const rosters = db.roster
+      .filter((r) => r.status_aktif === 1)
+      .map((r) => {
+        const er = enrichRoster(db, r);
+        return {
+          hari: er.hari,
+          jam_mulai: er.jam_mulai,
+          jam_selesai: er.jam_selesai,
+          sks: er.sks,
+          jenis_jadwal: er.jenis_jadwal,
+          nama_mk: er.nama_mk,
+          nama_kelas: er.nama_kelas,
+          kode_ruangan: er.kode_ruangan,
+          dosen: er.dosen_gelar ? `${er.dosen_nama}, ${er.dosen_gelar}` : er.dosen_nama,
+        };
+      });
+
+    const replacements = db.jadwal_pengganti.map((jp) => {
+      const mk = db.mata_kuliah.find((m) => m.id === jp.mata_kuliah_id);
+      const d = db.dosen.find((ds) => ds.id === jp.dosen_id);
+      const k = db.kelas.find((kl) => kl.id === jp.kelas_id);
+      const ru = db.ruangan.find((rm) => rm.id === jp.ruangan_id);
+      return {
+        tanggal_rencana: jp.tanggal_rencana,
+        hari: jp.hari,
+        jam_mulai: jp.jam_mulai,
+        jam_selesai: jp.jam_selesai,
+        sks_diganti: jp.sks_diganti,
+        jumlah_pertemuan_dipenuhi: jp.jumlah_pertemuan_dipenuhi,
+        status_pengganti: jp.status_pengganti,
+        catatan: jp.catatan,
+        nama_mk: mk?.nama_mk || '',
+        nama_kelas: k?.nama_kelas || '',
+        kode_ruangan: ru?.kode_ruangan || '',
+        dosen: d?.gelar ? `${d.nama}, ${d.gelar}` : d?.nama || '',
+      };
+    });
+
+    const rooms = db.ruangan.map((r) => ({
+      kode_ruangan: r.kode_ruangan,
+      nama_ruangan: r.nama_ruangan,
+      kapasitas: r.kapasitas,
+      lokasi: r.lokasi,
+      status_ruangan: r.status_ruangan,
+    }));
+
+    const classes = db.kelas.map((c) => ({
+      nama_kelas: c.nama_kelas,
+      semester: c.semester,
+      tahun_akademik: c.tahun_akademik,
+      program_studi: c.program_studi,
+    }));
+
+    return {
+      exported_at: new Date().toISOString(),
+      lecturers,
+      courses,
+      rosters,
+      replacements,
+      rooms,
+      classes,
+    };
+  }
+
+  if (cleanPath === '/master/import' && method === 'POST') {
+    const payload = (body || {}) as {
+      lecturers?: Array<Record<string, unknown>>;
+      courses?: Array<Record<string, unknown>>;
+      rosters?: Array<Record<string, unknown>>;
+      rooms?: Array<Record<string, unknown>>;
+      classes?: Array<Record<string, unknown>>;
+    };
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      (!Array.isArray(payload.lecturers) &&
+        !Array.isArray(payload.courses) &&
+        !Array.isArray(payload.rosters) &&
+        !Array.isArray(payload.rooms))
+    ) {
+      throw new Error('Format JSON tidak valid. Harus berisi lecturers, courses, rosters, atau rooms.');
+    }
+
+    const nextDb: LocalDB = {
+      nextId: {
+        dosen: 1,
+        kelas: 1,
+        mata_kuliah: 1,
+        ruangan: 1,
+        roster: 1,
+        pertemuan: 1,
+        absensi_dosen: 1,
+        beban_pengganti: 1,
+        jadwal_pengganti: 1,
+        detail_pemenuhan: 1,
+        ai_predictions: 1,
+        ai_training_logs: 1,
+      },
+      dosen: [],
+      kelas: [],
+      mata_kuliah: [],
+      ruangan: [],
+      roster: [],
+      pertemuan: [],
+      absensi_dosen: [],
+      beban_pengganti: [],
+      jadwal_pengganti: [],
+      detail_pemenuhan: [],
+      ai_predictions: [],
+      ai_training_logs: [],
+    };
+
+    const splitDosenLabel = (raw: string) => {
+      const [namaPart, ...gelarParts] = String(raw || '').split(',').map((s) => s.trim());
+      return { nama: namaPart, gelar: gelarParts.join(', ') };
+    };
+
+    const dosenMap = new Map<string, number>();
+    for (const l of payload.lecturers || []) {
+      const nama = String(l.nama || '').trim();
+      if (!nama) continue;
+      const gelar = String(l.gelar || '').trim();
+      const id = allocId(nextDb, 'dosen');
+      nextDb.dosen.push({
+        id,
+        nidn: String(l.nidn || `NIDN-${id}`).trim(),
+        nama,
+        gelar,
+        email: String(l.email || '').trim(),
+        telepon: String(l.telepon || '').trim(),
+        status_aktif: l.status_aktif === 0 ? 0 : 1,
+      });
+      dosenMap.set(nama.toLowerCase(), id);
+      if (gelar) dosenMap.set(`${nama}, ${gelar}`.toLowerCase(), id);
+    }
+
+    const kelasMap = new Map<string, number>();
+    const ensureKelas = (namaKelas: string, semester: number, tahun = '2026/2027', prodi = 'Sistem Informasi') => {
+      const key = `${namaKelas.toLowerCase()}::${semester}`;
+      const existing = kelasMap.get(key) ?? kelasMap.get(namaKelas.toLowerCase());
+      if (existing) return existing;
+      const id = allocId(nextDb, 'kelas');
+      nextDb.kelas.push({
+        id,
+        nama_kelas: namaKelas,
+        semester,
+        tahun_akademik: tahun,
+        program_studi: prodi,
+      });
+      kelasMap.set(key, id);
+      if (!kelasMap.has(namaKelas.toLowerCase())) kelasMap.set(namaKelas.toLowerCase(), id);
+      return id;
+    };
+
+    for (const cl of payload.classes || []) {
+      const nama = String(cl.nama_kelas || '').trim();
+      if (!nama) continue;
+      ensureKelas(
+        nama,
+        Number(cl.semester || 5),
+        String(cl.tahun_akademik || '2026/2027'),
+        String(cl.program_studi || 'Sistem Informasi')
+      );
+    }
+
+    const roomMap = new Map<string, number>();
+    for (const rm of payload.rooms || []) {
+      const kode = String(rm.kode_ruangan || '').trim();
+      if (!kode) continue;
+      const id = allocId(nextDb, 'ruangan');
+      nextDb.ruangan.push({
+        id,
+        kode_ruangan: kode,
+        nama_ruangan: String(rm.nama_ruangan || `Ruang ${kode}`).trim(),
+        kapasitas: Number(rm.kapasitas || 40),
+        lokasi: String(rm.lokasi || '').trim(),
+        status_ruangan: (String(rm.status_ruangan || 'TERSEDIA') as Ruangan['status_ruangan']),
+      });
+      roomMap.set(kode.toLowerCase(), id);
+    }
+
+    const ensureDosenByLabel = (label: string) => {
+      const norm = label.trim().toLowerCase();
+      if (dosenMap.has(norm)) return dosenMap.get(norm)!;
+      const { nama, gelar } = splitDosenLabel(label);
+      if (dosenMap.has(nama.toLowerCase())) return dosenMap.get(nama.toLowerCase())!;
+      const id = allocId(nextDb, 'dosen');
+      nextDb.dosen.push({
+        id,
+        nidn: `NIDN-${id}`,
+        nama,
+        gelar,
+        email: '',
+        telepon: '',
+        status_aktif: 1,
+      });
+      dosenMap.set(nama.toLowerCase(), id);
+      if (gelar) dosenMap.set(`${nama}, ${gelar}`.toLowerCase(), id);
+      return id;
+    };
+
+    const mkMap = new Map<string, { id: number; dosen_id: number; kelas_id: number; semester: number }>();
+    for (const c of payload.courses || []) {
+      const namaMk = String(c.nama_mk || '').trim();
+      if (!namaMk) continue;
+      const dosenId = ensureDosenByLabel(String(c.dosen || 'Dosen'));
+      const semester = Number(c.semester || 5);
+      const namaKelas = String(c.nama_kelas || '24M11').trim();
+      const kelasId = ensureKelas(namaKelas, semester);
+      const id = allocId(nextDb, 'mata_kuliah');
+      nextDb.mata_kuliah.push({
+        id,
+        kode_mk: String(c.kode_mk || `MK-${id + 100}`).trim(),
+        nama_mk: namaMk,
+        sks: Number(c.sks || 2),
+        dosen_id: dosenId,
+        kelas_id: kelasId,
+        target_pertemuan: Number(c.target_pertemuan || 17),
+      });
+      const entry = { id, dosen_id: dosenId, kelas_id: kelasId, semester };
+      mkMap.set(`${namaMk.toLowerCase()}::${namaKelas.toLowerCase()}`, entry);
+      mkMap.set(namaMk.toLowerCase(), entry);
+    }
+
+    for (const r of payload.rosters || []) {
+      const namaMk = String(r.nama_mk || '').trim();
+      const namaKelas = String(r.nama_kelas || '24M11').trim();
+      const kodeRuangan = String(r.kode_ruangan || '').trim();
+      const dosenLabel = String(r.dosen || '').trim();
+      if (!namaMk || !kodeRuangan) continue;
+
+      let roomId = roomMap.get(kodeRuangan.toLowerCase());
+      if (!roomId) {
+        roomId = allocId(nextDb, 'ruangan');
+        nextDb.ruangan.push({
+          id: roomId,
+          kode_ruangan: kodeRuangan,
+          nama_ruangan: `Ruang ${kodeRuangan}`,
+          kapasitas: 40,
+          lokasi: '',
+          status_ruangan: 'TERSEDIA',
+        });
+        roomMap.set(kodeRuangan.toLowerCase(), roomId);
+      }
+
+      let mkInfo = mkMap.get(`${namaMk.toLowerCase()}::${namaKelas.toLowerCase()}`) || mkMap.get(namaMk.toLowerCase());
+      if (!mkInfo) {
+        const dosenId = ensureDosenByLabel(dosenLabel || 'Dosen');
+        const semester = Number(r.semester || 5);
+        const kelasId = ensureKelas(namaKelas, semester);
+        const mkId = allocId(nextDb, 'mata_kuliah');
+        nextDb.mata_kuliah.push({
+          id: mkId,
+          kode_mk: `MK-${mkId + 100}`,
+          nama_mk: namaMk,
+          sks: Number(r.sks || 2),
+          dosen_id: dosenId,
+          kelas_id: kelasId,
+          target_pertemuan: 17,
+        });
+        mkInfo = { id: mkId, dosen_id: dosenId, kelas_id: kelasId, semester };
+        mkMap.set(namaMk.toLowerCase(), mkInfo);
+      }
+
+      const dosenId = dosenLabel ? ensureDosenByLabel(dosenLabel) : mkInfo.dosen_id;
+      const rosterId = allocId(nextDb, 'roster');
+      nextDb.roster.push({
+        id: rosterId,
+        mata_kuliah_id: mkInfo.id,
+        dosen_id: dosenId,
+        kelas_id: mkInfo.kelas_id,
+        ruangan_id: roomId,
+        semester: mkInfo.semester,
+        hari: String(r.hari || 'Senin').trim(),
+        jam_mulai: String(r.jam_mulai || '08:00').trim(),
+        jam_selesai: String(r.jam_selesai || '09:30').trim(),
+        sks: Number(r.sks || 2),
+        jenis_jadwal: (String(r.jenis_jadwal || 'NORMAL') as 'NORMAL' | 'PENGGANTI'),
+        status_aktif: 1,
+      });
+    }
+
+    saveDb(nextDb);
+    return {
+      message: `Data berhasil diimpor (${nextDb.dosen.length} dosen, ${nextDb.mata_kuliah.length} mata kuliah, ${nextDb.roster.length} roster, ${nextDb.ruangan.length} ruangan).`,
+      counts: {
+        lecturers: nextDb.dosen.length,
+        classes: nextDb.kelas.length,
+        rooms: nextDb.ruangan.length,
+        courses: nextDb.mata_kuliah.length,
+        rosters: nextDb.roster.length,
+      },
+    };
+  }
+
+  if (cleanPath === '/master/reset' && method === 'DELETE') {
+    const emptyDb: LocalDB = {
+      nextId: {
+        dosen: 1,
+        kelas: 1,
+        mata_kuliah: 1,
+        ruangan: 1,
+        roster: 1,
+        pertemuan: 1,
+        absensi_dosen: 1,
+        beban_pengganti: 1,
+        jadwal_pengganti: 1,
+        detail_pemenuhan: 1,
+        ai_predictions: 1,
+        ai_training_logs: 1,
+      },
+      dosen: [],
+      kelas: [],
+      mata_kuliah: [],
+      ruangan: [],
+      roster: [],
+      pertemuan: [],
+      absensi_dosen: [],
+      beban_pengganti: [],
+      jadwal_pengganti: [],
+      detail_pemenuhan: [],
+      ai_predictions: [],
+      ai_training_logs: [],
+    };
+    saveDb(emptyDb);
+    return { message: 'Seluruh data akademik lokal telah dihapus.' };
   }
 
   // ================= ROSTER =================

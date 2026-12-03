@@ -16,11 +16,16 @@ import {
 import {
   AlertCircle,
   ArrowRight,
+  BookOpen,
   BrainCircuit,
   CalendarClock,
+  ChevronRight,
   Clock,
   Filter,
+  MapPin,
   RefreshCw,
+  UserCheck,
+  X,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { computeScheduleCountdown } from '../../utils/countdown';
@@ -57,16 +62,19 @@ interface DashboardResponse {
   };
   nearest_rosters: Array<{
     id: number;
+    semester?: number;
     hari: string;
     jam_mulai: string;
     jam_selesai: string;
     sks: number;
     jenis_jadwal: string;
+    kode_mk?: string;
     nama_mk: string;
     dosen_nama: string;
     dosen_gelar: string;
     nama_kelas: string;
     kode_ruangan: string;
+    nama_ruangan?: string;
   }>;
   replacements: Array<{
     id: number;
@@ -118,6 +126,11 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [selectedRoster, setSelectedRoster] = useState<
+    (DashboardResponse['nearest_rosters'][number] & {
+      countdown: ReturnType<typeof computeScheduleCountdown>;
+    }) | null
+  >(null);
 
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 1000);
@@ -155,7 +168,7 @@ export function DashboardPage() {
         countdown: computeScheduleCountdown(r.hari, r.jam_mulai, r.jam_selesai, nowMs),
       }))
       .sort((a, b) => a.countdown.sortWeightSeconds - b.countdown.sortWeightSeconds)
-      .slice(0, 5);
+      .slice(0, 8);
   }, [data, nowMs]);
 
   const semesters = useMemo(() => {
@@ -508,7 +521,7 @@ export function DashboardPage() {
 
       {/* Nearest Rosters + Replacement Schedules */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border border-slate-200 bg-white p-5">
+        <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <CalendarClock className="h-4 w-4 text-blue-600" />
@@ -516,7 +529,7 @@ export function DashboardPage() {
             </div>
             <Link
               to="/roster"
-              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 whitespace-nowrap"
             >
               <span>Smart Roster</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -527,46 +540,55 @@ export function DashboardPage() {
           ) : (
             <div className="divide-y divide-slate-100">
               {sortedNearestRosters.map((r) => (
-                <div key={r.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium text-slate-900">
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setSelectedRoster(r)}
+                  className="flex w-full items-center justify-between gap-2.5 rounded-md px-1.5 py-2.5 text-left transition-colors hover:bg-slate-50 active:bg-slate-100 sm:px-2 sm:py-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-[13px] font-semibold text-slate-900 sm:text-sm">
                         {r.nama_mk}
                       </span>
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
-                          r.jenis_jadwal === 'PENGGANTI'
-                            ? 'bg-amber-50 text-amber-700'
-                            : 'bg-blue-50 text-blue-700'
-                        }`}
-                      >
-                        {r.jenis_jadwal === 'PENGGANTI' ? 'Pengganti' : 'Normal'}
-                      </span>
+                      {r.jenis_jadwal === 'PENGGANTI' && (
+                        <span className="shrink-0 text-[10px] font-semibold text-amber-700">
+                          · Pengganti
+                        </span>
+                      )}
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-slate-500">
-                      {r.dosen_nama}
-                      {r.dosen_gelar ? `, ${r.dosen_gelar}` : ''} · Kelas {r.nama_kelas} · Ruang{' '}
-                      {r.kode_ruangan}
+                    <p className="mt-0.5 truncate text-[11px] text-slate-500 sm:text-xs">
+                      <span className="sm:hidden">
+                        R.{r.kode_ruangan} · Kls {r.nama_kelas} · {r.sks} SKS
+                      </span>
+                      <span className="hidden sm:inline">
+                        {r.dosen_nama}
+                        {r.dosen_gelar ? `, ${r.dosen_gelar}` : ''} · Kelas {r.nama_kelas} · Ruang{' '}
+                        {r.kode_ruangan}
+                      </span>
                     </p>
                   </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-mono text-xs font-medium tabular-nums text-slate-900">
-                      {r.hari}, {r.jam_mulai}–{r.jam_selesai}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="text-right">
+                      <div className="font-mono text-[11px] font-semibold tabular-nums text-slate-900 sm:text-xs">
+                        {r.hari}, {r.jam_mulai}–{r.jam_selesai}
+                      </div>
+                      <div
+                        className={`mt-0.5 flex items-center justify-end gap-1 font-mono text-[10px] tabular-nums sm:text-[11px] ${
+                          r.countdown.status === 'Sedang berlangsung'
+                            ? 'font-semibold text-emerald-600'
+                            : r.countdown.status === 'Sudah selesai'
+                              ? 'text-slate-400'
+                              : 'text-blue-600'
+                        }`}
+                      >
+                        <Clock className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
+                        <span>{r.countdown.label}</span>
+                      </div>
                     </div>
-                    <div
-                      className={`mt-0.5 flex items-center justify-end gap-1 font-mono text-[11px] tabular-nums ${
-                        r.countdown.status === 'Sedang berlangsung'
-                          ? 'font-semibold text-emerald-600'
-                          : r.countdown.status === 'Sudah selesai'
-                            ? 'text-slate-400'
-                            : 'text-blue-600'
-                      }`}
-                    >
-                      <Clock className="h-3 w-3" />
-                      <span>{r.countdown.label}</span>
-                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -620,6 +642,105 @@ export function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* Roster Detail Modal */}
+      {selectedRoster && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          onClick={() => setSelectedRoster(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+              <div>
+                <p className="font-mono text-[11px] font-medium text-blue-600">
+                  {selectedRoster.kode_mk || 'ROSTER'} · {selectedRoster.sks} SKS ·{' '}
+                  {selectedRoster.jenis_jadwal === 'PENGGANTI' ? 'Jadwal Pengganti' : 'Jadwal Normal'}
+                </p>
+                <h3 className="mt-0.5 text-base font-semibold text-slate-900">
+                  {selectedRoster.nama_mk}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedRoster(null)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 px-5 py-4 text-xs">
+              <div className="flex items-start gap-3 rounded-md border border-slate-100 bg-slate-50 p-3">
+                <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                <div>
+                  <p className="text-[11px] text-slate-500">Dosen Pengampu</p>
+                  <p className="mt-0.5 text-sm font-medium text-slate-900">
+                    {selectedRoster.dosen_nama}
+                    {selectedRoster.dosen_gelar ? `, ${selectedRoster.dosen_gelar}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-md border border-slate-200 p-3">
+                  <p className="flex items-center gap-1 text-[11px] text-slate-500">
+                    <Clock className="h-3.5 w-3.5 text-slate-400" />
+                    <span>Hari & Jam</span>
+                  </p>
+                  <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-slate-900">
+                    {selectedRoster.hari}, {selectedRoster.jam_mulai}–{selectedRoster.jam_selesai}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] text-blue-600">
+                    {selectedRoster.countdown.label}
+                  </p>
+                </div>
+
+                <div className="rounded-md border border-slate-200 p-3">
+                  <p className="flex items-center gap-1 text-[11px] text-slate-500">
+                    <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                    <span>Ruangan</span>
+                  </p>
+                  <p className="mt-1 font-mono text-xs font-semibold text-slate-900">
+                    {selectedRoster.kode_ruangan}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {selectedRoster.nama_ruangan || `Ruang ${selectedRoster.kode_ruangan}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-md border border-slate-200 p-3">
+                <div className="flex items-center gap-2 text-slate-600">
+                  <BookOpen className="h-4 w-4 text-slate-400" />
+                  <span>Kelas & Semester</span>
+                </div>
+                <span className="font-mono font-semibold tabular-nums text-slate-900">
+                  {selectedRoster.nama_kelas}
+                  {selectedRoster.semester ? ` · Semester ${selectedRoster.semester}` : ''}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
+              <Link
+                to="/attendance"
+                className="rounded-md border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Catat Kehadiran
+              </Link>
+              <Link
+                to="/roster"
+                className="rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                Buka Smart Roster
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

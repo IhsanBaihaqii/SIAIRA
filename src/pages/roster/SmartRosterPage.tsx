@@ -1,15 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   Calendar,
   Clock,
   List,
+  MapPin,
   Pencil,
   Plus,
   Trash2,
   Upload,
+  UserCheck,
   X,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '../../services/api';
 import { computeScheduleCountdown } from '../../utils/countdown';
 import { ConfirmModal } from '../../components/ConfirmModal';
@@ -43,6 +47,16 @@ interface ConflictItem {
 
 const HARI_OPTIONS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
+function computeEndTime(jamMulai: string, sks: number): string {
+  const match = String(jamMulai || '').trim().match(/^(\d{2}):(\d{2})$/);
+  if (!match || !Number.isFinite(sks) || sks < 1) return '';
+  const startMins = Number(match[1]) * 60 + Number(match[2]);
+  const totalMins = (startMins + sks * 45) % (24 * 60);
+  const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
+  const mm = String(totalMins % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 export function SmartRosterPage() {
   const [rosters, setRosters] = useState<RosterItem[]>([]);
   const [dosenList, setDosenList] = useState<Array<{ id: number; nama: string; gelar: string }>>([]);
@@ -75,15 +89,18 @@ export function SmartRosterPage() {
     kelas_id: '',
     ruangan_id: '',
     semester: 5,
-    hari: 'Jumat',
-    jam_mulai: '09:00',
-    jam_selesai: '10:30',
+    hari: '',
+    jam_mulai: '',
+    jam_selesai: '',
     sks: 2,
     jenis_jadwal: 'NORMAL',
   });
   const [conflicts, setConflicts] = useState<ConflictItem[]>([]);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [detailRoster, setDetailRoster] = useState<
+    (RosterItem & { countdown: ReturnType<typeof computeScheduleCountdown> }) | null
+  >(null);
 
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [csvText, setCsvText] = useState(
@@ -189,18 +206,16 @@ export function SmartRosterPage() {
     setEditingId(null);
     setFormError('');
     setConflicts([]);
-    const defaultMk = mkList[0];
-    const defaultKelas = kelasList.find((k) => k.id === defaultMk?.kelas_id) || kelasList[0];
     setForm({
-      mata_kuliah_id: defaultMk ? String(defaultMk.id) : '',
-      dosen_id: defaultMk ? String(defaultMk.dosen_id) : String(dosenList[0]?.id || ''),
-      kelas_id: defaultMk ? String(defaultMk.kelas_id) : String(defaultKelas?.id || ''),
-      ruangan_id: String(ruanganList[0]?.id || ''),
-      semester: defaultKelas?.semester || 5,
-      hari: 'Senin',
-      jam_mulai: '08:00',
-      jam_selesai: '09:30',
-      sks: defaultMk?.sks || 2,
+      mata_kuliah_id: '',
+      dosen_id: '',
+      kelas_id: '',
+      ruangan_id: '',
+      semester: 5,
+      hari: '',
+      jam_mulai: '',
+      jam_selesai: '',
+      sks: 2,
       jenis_jadwal: 'NORMAL',
     });
     setModalOpen(true);
@@ -235,14 +250,50 @@ export function SmartRosterPage() {
         kelas_id: String(selected.kelas_id),
         sks: selected.sks,
         semester: k ? k.semester : prev.semester,
+        jam_selesai: prev.jam_mulai ? computeEndTime(prev.jam_mulai, selected.sks) : prev.jam_selesai,
       }));
     } else {
-      setForm((prev) => ({ ...prev, mata_kuliah_id: mkId }));
+      setForm((prev) => ({
+        ...prev,
+        mata_kuliah_id: '',
+        dosen_id: '',
+        kelas_id: '',
+      }));
     }
+  };
+
+  const handleStartTimeChange = (jamMulai: string) => {
+    setForm((prev) => ({
+      ...prev,
+      jam_mulai: jamMulai,
+      jam_selesai: jamMulai ? computeEndTime(jamMulai, Number(prev.sks) || 2) : '',
+    }));
+  };
+
+  const handleSksChange = (rawSks: number) => {
+    const nextSks = Number.isFinite(rawSks) ? Math.max(1, Math.min(6, rawSks)) : 2;
+    setForm((prev) => ({
+      ...prev,
+      sks: nextSks,
+      jam_selesai: prev.jam_mulai ? computeEndTime(prev.jam_mulai, nextSks) : prev.jam_selesai,
+    }));
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const missing: string[] = [];
+    if (!form.mata_kuliah_id) missing.push('Mata Kuliah');
+    if (!form.dosen_id) missing.push('Dosen');
+    if (!form.kelas_id) missing.push('Kelas');
+    if (!form.hari) missing.push('Hari');
+    if (!form.jam_mulai) missing.push('Jam Mulai');
+    if (!form.jam_selesai) missing.push('Jam Selesai');
+    if (!form.ruangan_id) missing.push('Ruangan');
+    if (missing.length > 0) {
+      setFormError(`Lengkapi field wajib berikut terlebih dahulu: ${missing.join(', ')}.`);
+      return;
+    }
+
     setSaving(true);
     setFormError('');
     try {
@@ -494,7 +545,11 @@ export function SmartRosterPage() {
                   </tr>
                 ) : (
                   pagedRosters.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-50">
+                    <tr
+                      key={r.id}
+                      onClick={() => setDetailRoster(r)}
+                      className="cursor-pointer hover:bg-slate-50"
+                    >
                       <td className="px-4 py-3">
                         <div
                           className={`font-medium ${
@@ -543,7 +598,7 @@ export function SmartRosterPage() {
                           {r.jenis_jadwal === 'PENGGANTI' ? 'Jadwal Pengganti' : 'Jadwal Normal'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           onClick={() => openEditModal(r)}
@@ -596,7 +651,8 @@ export function SmartRosterPage() {
                     dayItems.map((item) => (
                       <div
                         key={item.id}
-                        className="rounded-md border border-slate-200 bg-white p-2.5 text-xs"
+                        onClick={() => setDetailRoster(item)}
+                        className="cursor-pointer rounded-md border border-slate-200 bg-white p-2.5 text-xs hover:border-blue-300 hover:bg-slate-50"
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-mono text-[11px] font-semibold tabular-nums text-blue-700">
@@ -645,16 +701,16 @@ export function SmartRosterPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <form onSubmit={handleSave} className="space-y-3.5 px-5 py-4">
+            <form onSubmit={handleSave} noValidate className="space-y-3.5 px-5 py-4">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Mata Kuliah</label>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Mata Kuliah *</label>
                 <select
                   required
                   value={form.mata_kuliah_id}
                   onChange={(e) => handleMkChange(e.target.value)}
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
-                  <option value="">Pilih Mata Kuliah</option>
+                  <option value="">-- Pilih Mata Kuliah --</option>
                   {mkList.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.kode_mk} — {m.nama_mk} ({m.sks} SKS)
@@ -663,15 +719,16 @@ export function SmartRosterPage() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Dosen</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Dosen *</label>
                   <select
                     required
                     value={form.dosen_id}
                     onChange={(e) => setForm({ ...form, dosen_id: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
+                    <option value="">-- Pilih Dosen --</option>
                     {dosenList.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.nama}
@@ -681,7 +738,7 @@ export function SmartRosterPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Kelas</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Kelas *</label>
                   <select
                     required
                     value={form.kelas_id}
@@ -693,8 +750,9 @@ export function SmartRosterPage() {
                         semester: k ? k.semester : form.semester,
                       });
                     }}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
+                    <option value="">-- Pilih Kelas --</option>
                     {kelasList.map((k) => (
                       <option key={k.id} value={k.id}>
                         {k.nama_kelas} (Sem {k.semester})
@@ -704,14 +762,16 @@ export function SmartRosterPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Hari</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Hari *</label>
                   <select
+                    required
                     value={form.hari}
                     onChange={(e) => setForm({ ...form, hari: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
+                    <option value="">-- Pilih Hari --</option>
                     {HARI_OPTIONS.map((h) => (
                       <option key={h} value={h}>
                         {h}
@@ -720,36 +780,42 @@ export function SmartRosterPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Jam Mulai</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Jam Mulai *</label>
                   <input
                     type="time"
                     required
                     value={form.jam_mulai}
-                    onChange={(e) => setForm({ ...form, jam_mulai: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                    onChange={(e) => handleStartTimeChange(e.target.value)}
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Jam Selesai</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Jam Selesai <span className="text-[11px] font-normal text-blue-600">(Otomatis)</span>
+                  </label>
                   <input
                     type="time"
                     required
                     value={form.jam_selesai}
                     onChange={(e) => setForm({ ...form, jam_selesai: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                    className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-sm"
                   />
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    {form.sks} SKS = {Number(form.sks || 2) * 45} menit
+                  </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Ruangan</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Ruangan *</label>
                   <select
                     required
                     value={form.ruangan_id}
                     onChange={(e) => setForm({ ...form, ruangan_id: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
+                    <option value="">-- Pilih Ruangan --</option>
                     {ruanganList
                       .filter((ru) => ru.status_ruangan === 'TERSEDIA')
                       .map((ru) => (
@@ -767,8 +833,8 @@ export function SmartRosterPage() {
                     max={6}
                     required
                     value={form.sks}
-                    onChange={(e) => setForm({ ...form, sks: Number(e.target.value) })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono"
+                    onChange={(e) => handleSksChange(Number(e.target.value))}
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm"
                   />
                 </div>
                 <div>
@@ -776,7 +842,7 @@ export function SmartRosterPage() {
                   <select
                     value={form.jenis_jadwal}
                     onChange={(e) => setForm({ ...form, jenis_jadwal: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="NORMAL">Jadwal Normal</option>
                     <option value="PENGGANTI">Jadwal Pengganti</option>
@@ -892,6 +958,101 @@ export function SmartRosterPage() {
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {detailRoster && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          onClick={() => setDetailRoster(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border border-slate-200 bg-white shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+              <div>
+                <p className="font-mono text-[11px] font-medium text-blue-600">
+                  {detailRoster.kode_mk} · {detailRoster.sks} SKS ·{' '}
+                  {detailRoster.jenis_jadwal === 'PENGGANTI' ? 'Jadwal Pengganti' : 'Jadwal Normal'}
+                </p>
+                <h3 className="mt-0.5 text-base font-semibold text-slate-900">
+                  {detailRoster.nama_mk}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailRoster(null)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 px-5 py-4 text-xs">
+              <div className="flex items-start gap-3 rounded-md border border-slate-100 bg-slate-50 p-3">
+                <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                <div>
+                  <p className="text-[11px] text-slate-500">Dosen Pengampu</p>
+                  <p className="mt-0.5 text-sm font-medium text-slate-900">
+                    {detailRoster.dosen_nama}
+                    {detailRoster.dosen_gelar ? `, ${detailRoster.dosen_gelar}` : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-md border border-slate-200 p-3">
+                  <p className="flex items-center gap-1 text-[11px] text-slate-500">
+                    <Clock className="h-3.5 w-3.5 text-slate-400" />
+                    <span>Hari & Jam</span>
+                  </p>
+                  <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-slate-900">
+                    {detailRoster.hari}, {detailRoster.jam_mulai}–{detailRoster.jam_selesai}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] text-blue-600">
+                    {detailRoster.countdown.label}
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 p-3">
+                  <p className="flex items-center gap-1 text-[11px] text-slate-500">
+                    <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                    <span>Ruangan</span>
+                  </p>
+                  <p className="mt-1 font-mono text-xs font-semibold text-slate-900">
+                    {detailRoster.kode_ruangan}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">{detailRoster.nama_ruangan}</p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between rounded-md border border-slate-200 p-3">
+                <div className="flex items-center gap-2 text-slate-600">
+                  <BookOpen className="h-4 w-4 text-slate-400" />
+                  <span>Kelas & Semester</span>
+                </div>
+                <span className="font-mono font-semibold tabular-nums text-slate-900">
+                  {detailRoster.nama_kelas} · Semester {detailRoster.semester}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = detailRoster;
+                  setDetailRoster(null);
+                  openEditModal(target);
+                }}
+                className="rounded-md border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Edit Jadwal
+              </button>
+              <Link
+                to="/attendance"
+                className="rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                Catat Kehadiran
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
