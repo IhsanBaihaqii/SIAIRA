@@ -201,6 +201,29 @@ export function initDatabase() {
       trained_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS jadwal_ujian (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      jenis_ujian TEXT NOT NULL CHECK(jenis_ujian IN ('UTS', 'UAS')),
+      mata_kuliah_id INTEGER NOT NULL,
+      dosen_id INTEGER NOT NULL,
+      kelas_id INTEGER NOT NULL,
+      ruangan_id INTEGER NOT NULL,
+      semester INTEGER NOT NULL,
+      tanggal_ujian TEXT NOT NULL,
+      hari TEXT NOT NULL CHECK(hari IN ('Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu')),
+      jam_mulai TEXT NOT NULL,
+      jam_selesai TEXT NOT NULL,
+      sks INTEGER NOT NULL CHECK(sks >= 1 AND sks <= 6),
+      jumlah_pertemuan INTEGER NOT NULL DEFAULT 1,
+      status_ujian TEXT NOT NULL DEFAULT 'TERJADWAL' CHECK(status_ujian IN ('TERJADWAL', 'TERLAKSANA', 'DIBATALKAN')),
+      catatan TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (mata_kuliah_id) REFERENCES mata_kuliah(id) ON DELETE CASCADE,
+      FOREIGN KEY (dosen_id) REFERENCES dosen(id) ON DELETE RESTRICT,
+      FOREIGN KEY (kelas_id) REFERENCES kelas(id) ON DELETE RESTRICT,
+      FOREIGN KEY (ruangan_id) REFERENCES ruangan(id) ON DELETE RESTRICT
+    );
+
     CREATE INDEX IF NOT EXISTS idx_roster_hari ON roster(hari);
     CREATE INDEX IF NOT EXISTS idx_roster_dosen ON roster(dosen_id);
     CREATE INDEX IF NOT EXISTS idx_roster_kelas ON roster(kelas_id);
@@ -209,6 +232,8 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_absensi_status ON absensi_dosen(status_kehadiran);
     CREATE INDEX IF NOT EXISTS idx_pertemuan_mk ON pertemuan(mata_kuliah_id);
     CREATE INDEX IF NOT EXISTS idx_beban_dosen ON beban_pengganti(dosen_id);
+    CREATE INDEX IF NOT EXISTS idx_ujian_tanggal ON jadwal_ujian(tanggal_ujian);
+    CREATE INDEX IF NOT EXISTS idx_ujian_jenis ON jadwal_ujian(jenis_ujian);
   `);
 
   seedInitialData();
@@ -288,5 +313,33 @@ function seedInitialData() {
     });
 
     tx();
+  }
+
+  // Seed initial UAS schedule (Bahasa Indonesia - 8 Januari 2027, 1 pertemuan) if jadwal_ujian is empty
+  const examCount = (db.prepare('SELECT COUNT(*) as c FROM jadwal_ujian').get() as { c: number }).c;
+  if (examCount === 0) {
+    const mkBahasa = db
+      .prepare(
+        `SELECT mk.id, mk.dosen_id, mk.kelas_id, mk.sks, k.semester
+         FROM mata_kuliah mk
+         JOIN kelas k ON k.id = mk.kelas_id
+         WHERE LOWER(mk.nama_mk) = 'bahasa indonesia' AND k.nama_kelas = '24M11'
+         LIMIT 1`
+      )
+      .get() as
+      | { id: number; dosen_id: number; kelas_id: number; sks: number; semester: number }
+      | undefined;
+    const ruang302 = db
+      .prepare("SELECT id FROM ruangan WHERE kode_ruangan = '302' LIMIT 1")
+      .get() as { id: number } | undefined;
+
+    if (mkBahasa && ruang302) {
+      db.prepare(
+        `INSERT INTO jadwal_ujian (
+          jenis_ujian, mata_kuliah_id, dosen_id, kelas_id, ruangan_id, semester,
+          tanggal_ujian, hari, jam_mulai, jam_selesai, sks, jumlah_pertemuan, status_ujian, catatan
+        ) VALUES ('UAS', ?, ?, ?, ?, ?, '2027-01-08', 'Jumat', '09:00', '10:30', ?, 1, 'TERJADWAL', 'Hanya 1 pertemuan (UAS)')`
+      ).run(mkBahasa.id, mkBahasa.dosen_id, mkBahasa.kelas_id, ruang302.id, mkBahasa.semester, mkBahasa.sks);
+    }
   }
 }

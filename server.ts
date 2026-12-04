@@ -6,6 +6,7 @@ import masterRoutes from './server/routes/masterRoutes.ts';
 import rosterRoutes from './server/routes/rosterRoutes.ts';
 import academicRoutes from './server/routes/academicRoutes.ts';
 import aiRoutes from './server/routes/aiRoutes.ts';
+import examRoutes from './server/routes/examRoutes.ts';
 
 async function startServer() {
   initDatabase();
@@ -21,6 +22,7 @@ async function startServer() {
   app.use('/api/roster', rosterRoutes);
   app.use('/api/academic', academicRoutes);
   app.use('/api/ai', aiRoutes);
+  app.use('/api/exams', examRoutes);
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

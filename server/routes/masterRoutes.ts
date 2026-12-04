@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db/database.ts';
+import { getDayNameFromDate } from '../services/academicService.ts';
 
 const router = Router();
 
@@ -366,6 +367,21 @@ router.get('/export', (_req, res) => {
     )
     .all();
 
+  const exams = db
+    .prepare(
+      `SELECT ju.jenis_ujian, ju.tanggal_ujian, ju.hari, ju.jam_mulai, ju.jam_selesai, ju.sks,
+              ju.jumlah_pertemuan, ju.status_ujian, ju.catatan,
+              mk.nama_mk, k.nama_kelas, k.semester, ru.kode_ruangan,
+              CASE WHEN d.gelar != '' THEN d.nama || ', ' || d.gelar ELSE d.nama END AS dosen
+       FROM jadwal_ujian ju
+       JOIN mata_kuliah mk ON mk.id = ju.mata_kuliah_id
+       JOIN dosen d ON d.id = ju.dosen_id
+       JOIN kelas k ON k.id = ju.kelas_id
+       JOIN ruangan ru ON ru.id = ju.ruangan_id
+       ORDER BY ju.tanggal_ujian ASC, ju.jam_mulai ASC`
+    )
+    .all();
+
   const rooms = db
     .prepare('SELECT kode_ruangan, nama_ruangan, kapasitas, lokasi, status_ruangan FROM ruangan ORDER BY id ASC')
     .all();
@@ -379,6 +395,7 @@ router.get('/export', (_req, res) => {
     lecturers,
     courses,
     rosters,
+    exams,
     replacements,
     rooms,
     classes,
@@ -390,6 +407,7 @@ router.post('/import', (req, res) => {
     lecturers?: Array<Record<string, unknown>>;
     courses?: Array<Record<string, unknown>>;
     rosters?: Array<Record<string, unknown>>;
+    exams?: Array<Record<string, unknown>>;
     rooms?: Array<Record<string, unknown>>;
     classes?: Array<Record<string, unknown>>;
     replacements?: Array<Record<string, unknown>>;
@@ -401,16 +419,17 @@ router.post('/import', (req, res) => {
     (!Array.isArray(payload.lecturers) &&
       !Array.isArray(payload.courses) &&
       !Array.isArray(payload.rosters) &&
+      !Array.isArray(payload.exams) &&
       !Array.isArray(payload.rooms))
   ) {
     res.status(400).json({
-      error: 'Format JSON tidak valid. Harus berisi lecturers, courses, rosters, atau rooms.',
+      error: 'Format JSON tidak valid. Harus berisi lecturers, courses, rosters, exams, atau rooms.',
     });
     return;
   }
 
   try {
-    let counts = { lecturers: 0, classes: 0, rooms: 0, courses: 0, rosters: 0 };
+    let counts = { lecturers: 0, classes: 0, rooms: 0, courses: 0, rosters: 0, exams: 0 };
     const tx = db.transaction(() => {
       db.prepare('DELETE FROM detail_pemenuhan').run();
       db.prepare('DELETE FROM jadwal_pengganti').run();
@@ -419,6 +438,7 @@ router.post('/import', (req, res) => {
       db.prepare('DELETE FROM pertemuan').run();
       db.prepare('DELETE FROM ai_predictions').run();
       db.prepare('DELETE FROM ai_training_logs').run();
+      db.prepare('DELETE FROM jadwal_ujian').run();
       db.prepare('DELETE FROM roster').run();
       db.prepare('DELETE FROM mata_kuliah').run();
       db.prepare('DELETE FROM ruangan').run();
@@ -574,11 +594,68 @@ router.post('/import', (req, res) => {
         );
         counts.rosters++;
       }
+      const insertExam = db.prepare(
+        `INSERT INTO jadwal_ujian (
+          jenis_ujian, mata_kuliah_id, dosen_id, kelas_id, ruangan_id, semester,
+          tanggal_ujian, hari, jam_mulai, jam_selesai, sks, jumlah_pertemuan, status_ujian, catatan
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const ex of payload.exams || []) {
+        const namaMk = String(ex.nama_mk || '').trim();
+        const namaKelas = String(ex.nama_kelas || '24M11').trim();
+        const kodeRuangan = String(ex.kode_ruangan || '').trim();
+        const dosenLabel = String(ex.dosen || '').trim();
+        const tanggalUjian = String(ex.tanggal_ujian || '').trim();
+        if (!namaMk || !kodeRuangan || !tanggalUjian) continue;
+
+        let roomId = roomMap.get(kodeRuangan.toLowerCase());
+        if (!roomId) {
+          roomId = Number(insertRoom.run(kodeRuangan, `Ruang ${kodeRuangan}`, 40, '', 'TERSEDIA').lastInsertRowid);
+          roomMap.set(kodeRuangan.toLowerCase(), roomId);
+          counts.rooms++;
+        }
+
+        let mkInfo = mkMap.get(`${namaMk.toLowerCase()}::${namaKelas.toLowerCase()}`) || mkMap.get(namaMk.toLowerCase());
+        if (!mkInfo) {
+          const dosenId = ensureDosenByLabel(dosenLabel || 'Dosen');
+          const semester = Number(ex.semester || 5);
+          const kelasId = ensureKelas(namaKelas, semester);
+          const mkId = Number(
+            insertMk.run(`MK-${counts.courses + 101}`, namaMk, Number(ex.sks || 2), dosenId, kelasId, 17).lastInsertRowid
+          );
+          mkInfo = { id: mkId, dosen_id: dosenId, kelas_id: kelasId, semester };
+          mkMap.set(namaMk.toLowerCase(), mkInfo);
+          counts.courses++;
+        }
+
+        const dosenId = dosenLabel ? ensureDosenByLabel(dosenLabel) : mkInfo.dosen_id;
+        const jenisUjian = String(ex.jenis_ujian || 'UAS').toUpperCase() === 'UTS' ? 'UTS' : 'UAS';
+        const statusUjian = ['TERJADWAL', 'TERLAKSANA', 'DIBATALKAN'].includes(String(ex.status_ujian || ''))
+          ? String(ex.status_ujian)
+          : 'TERJADWAL';
+        insertExam.run(
+          jenisUjian,
+          mkInfo.id,
+          dosenId,
+          mkInfo.kelas_id,
+          roomId,
+          Number(ex.semester || mkInfo.semester),
+          tanggalUjian,
+          String(ex.hari || getDayNameFromDate(tanggalUjian)).trim(),
+          String(ex.jam_mulai || '09:00').trim(),
+          String(ex.jam_selesai || '10:30').trim(),
+          Number(ex.sks || 2),
+          Number(ex.jumlah_pertemuan || 1),
+          statusUjian,
+          String(ex.catatan || '').trim()
+        );
+        counts.exams++;
+      }
     });
 
     tx();
     res.json({
-      message: `Data berhasil diimpor (${counts.lecturers} dosen, ${counts.courses} mata kuliah, ${counts.rosters} roster, ${counts.rooms} ruangan).`,
+      message: `Data berhasil diimpor (${counts.lecturers} dosen, ${counts.courses} mata kuliah, ${counts.rosters} roster, ${counts.exams} ujian, ${counts.rooms} ruangan).`,
       counts,
     });
   } catch (err: unknown) {
@@ -596,6 +673,7 @@ router.delete('/reset', (_req, res) => {
       db.prepare('DELETE FROM pertemuan').run();
       db.prepare('DELETE FROM ai_predictions').run();
       db.prepare('DELETE FROM ai_training_logs').run();
+      db.prepare('DELETE FROM jadwal_ujian').run();
       db.prepare('DELETE FROM roster').run();
       db.prepare('DELETE FROM mata_kuliah').run();
       db.prepare('DELETE FROM ruangan').run();

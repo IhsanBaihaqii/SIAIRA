@@ -95,3 +95,83 @@ export function computeScheduleCountdown(
     sortWeightSeconds: diffSec,
   };
 }
+
+const BULAN_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+const BULAN_SHORT_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+export function formatIndonesianDate(dateStr: string, shortMonth = false): string {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return dateStr;
+  const year = m[1];
+  const monthIdx = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const monthName = (shortMonth ? BULAN_SHORT_ID : BULAN_ID)[monthIdx] || m[2];
+  return `${day} ${monthName} ${year}`;
+}
+
+export function getDayNameId(dateStr: string): string {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const map = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  return map[dt.getDay()] ?? '';
+}
+
+export function computeDatedCountdown(
+  tanggal: string,
+  jamMulai: string,
+  jamSelesai: string,
+  nowMs: number
+): CountdownInfo {
+  const now = dayjs(nowMs);
+  const start = dayjs(`${tanggal} ${jamMulai}`);
+  const end = dayjs(`${tanggal} ${jamSelesai}`);
+
+  if (!start.isValid() || !end.isValid()) {
+    return {
+      status: 'Akan dimulai',
+      label: `${tanggal} · ${jamMulai}–${jamSelesai}`,
+      sortWeightSeconds: Number.MAX_SAFE_INTEGER,
+    };
+  }
+
+  if (now.isAfter(start) && now.isBefore(end)) {
+    const remainingSec = end.diff(now, 'second');
+    return {
+      status: 'Sedang berlangsung',
+      label: `Sisa ${formatDuration(remainingSec)}`,
+      sortWeightSeconds: -1000000 + remainingSec,
+    };
+  }
+
+  if (now.isBefore(start) || now.isSame(start)) {
+    const diffSec = start.diff(now, 'second');
+    return {
+      status: 'Akan dimulai',
+      label: `Mulai dalam ${formatDuration(diffSec)}`,
+      sortWeightSeconds: diffSec,
+    };
+  }
+
+  const pastSec = now.diff(end, 'second');
+  return {
+    status: 'Sudah selesai',
+    label: `Selesai · ${formatIndonesianDate(tanggal, true)}`,
+    sortWeightSeconds: 365 * 86400 + pastSec,
+  };
+}
+

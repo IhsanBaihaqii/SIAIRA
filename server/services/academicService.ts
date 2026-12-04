@@ -122,6 +122,110 @@ export function detectRosterConflicts(params: {
   return conflicts;
 }
 
+export interface ExamConflictItem {
+  type: 'RUANGAN' | 'DOSEN' | 'KELAS' | 'DUPLIKAT';
+  message: string;
+}
+
+export function detectExamConflicts(params: {
+  tanggal_ujian: string;
+  jam_mulai: string;
+  jam_selesai: string;
+  ruangan_id: number;
+  dosen_id: number;
+  kelas_id: number;
+  mata_kuliah_id: number;
+  jenis_ujian: 'UTS' | 'UAS';
+  excludeExamId?: number;
+}): ExamConflictItem[] {
+  const {
+    tanggal_ujian,
+    jam_mulai,
+    jam_selesai,
+    ruangan_id,
+    dosen_id,
+    kelas_id,
+    mata_kuliah_id,
+    jenis_ujian,
+    excludeExamId,
+  } = params;
+
+  const conflicts: ExamConflictItem[] = [];
+
+  const duplicate = db
+    .prepare(
+      `SELECT ju.id, ju.tanggal_ujian, mk.nama_mk
+       FROM jadwal_ujian ju
+       JOIN mata_kuliah mk ON mk.id = ju.mata_kuliah_id
+       WHERE ju.mata_kuliah_id = ? AND ju.jenis_ujian = ? AND ju.status_ujian != 'DIBATALKAN'`
+    )
+    .all(mata_kuliah_id, jenis_ujian) as Array<{
+    id: number;
+    tanggal_ujian: string;
+    nama_mk: string;
+  }>;
+
+  for (const d of duplicate) {
+    if (excludeExamId && d.id === excludeExamId) continue;
+    conflicts.push({
+      type: 'DUPLIKAT',
+      message: `${jenis_ujian} untuk ${d.nama_mk} sudah dijadwalkan pada ${d.tanggal_ujian} (1 pertemuan).`,
+    });
+  }
+
+  const sameDate = db
+    .prepare(
+      `SELECT ju.*, mk.nama_mk, d.nama AS dosen_nama, d.gelar AS dosen_gelar, k.nama_kelas, ru.kode_ruangan
+       FROM jadwal_ujian ju
+       JOIN mata_kuliah mk ON mk.id = ju.mata_kuliah_id
+       JOIN dosen d ON d.id = ju.dosen_id
+       JOIN kelas k ON k.id = ju.kelas_id
+       JOIN ruangan ru ON ru.id = ju.ruangan_id
+       WHERE ju.tanggal_ujian = ? AND ju.status_ujian != 'DIBATALKAN'`
+    )
+    .all(tanggal_ujian) as Array<{
+    id: number;
+    ruangan_id: number;
+    dosen_id: number;
+    kelas_id: number;
+    jam_mulai: string;
+    jam_selesai: string;
+    jenis_ujian: string;
+    nama_mk: string;
+    dosen_nama: string;
+    dosen_gelar: string;
+    nama_kelas: string;
+    kode_ruangan: string;
+  }>;
+
+  for (const row of sameDate) {
+    if (excludeExamId && row.id === excludeExamId) continue;
+    if (!timesOverlap(jam_mulai, jam_selesai, row.jam_mulai, row.jam_selesai)) continue;
+
+    if (row.ruangan_id === ruangan_id) {
+      conflicts.push({
+        type: 'RUANGAN',
+        message: `Ruang ${row.kode_ruangan} pada ${tanggal_ujian} sudah dipakai ${row.jenis_ujian} ${row.nama_mk} (${row.jam_mulai}–${row.jam_selesai}).`,
+      });
+    }
+    if (row.dosen_id === dosen_id) {
+      const fullDosen = row.dosen_gelar ? `${row.dosen_nama}, ${row.dosen_gelar}` : row.dosen_nama;
+      conflicts.push({
+        type: 'DOSEN',
+        message: `${fullDosen} sedang mengawas ${row.jenis_ujian} ${row.nama_mk} pada ${row.jam_mulai}–${row.jam_selesai}.`,
+      });
+    }
+    if (row.kelas_id === kelas_id) {
+      conflicts.push({
+        type: 'KELAS',
+        message: `Kelas ${row.nama_kelas} sudah memiliki ujian ${row.jenis_ujian} ${row.nama_mk} (${row.jam_mulai}–${row.jam_selesai}).`,
+      });
+    }
+  }
+
+  return conflicts;
+}
+
 export function getDayNameFromDate(dateStr: string): HariType {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, m - 1, d);

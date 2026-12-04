@@ -4,6 +4,7 @@ import {
   BookOpen,
   Calendar,
   Clock,
+  FileCheck2,
   Filter,
   List,
   MapPin,
@@ -449,6 +450,14 @@ export function SmartRosterPage() {
             </button>
           </div>
 
+          <Link
+            to="/exams"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <FileCheck2 className="h-3.5 w-3.5 text-blue-600" />
+            <span>Jadwal Ujian</span>
+          </Link>
+
           <button
             type="button"
             onClick={() => setCsvModalOpen(true)}
@@ -850,216 +859,233 @@ export function SmartRosterPage() {
 
       {/* ── Add/Edit Modal ───────────────────────────────────────── */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-lg">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <h3 className="text-base font-semibold text-slate-900">
-                {editingId ? 'Edit Jadwal Roster' : 'Tambah Jadwal Roster'}
-              </h3>
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-2 sm:items-center sm:p-4"
+          onClick={() => setModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 sm:px-5 sm:py-4">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 sm:text-base">
+                  {editingId ? 'Edit Jadwal Roster' : 'Tambah Jadwal Roster'}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Jam selesai dihitung otomatis (45 menit × SKS)
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Tutup modal"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <form onSubmit={handleSave} noValidate className="space-y-3.5 px-5 py-4">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Mata Kuliah <span className="text-red-500">*</span>
-                </label>
-                <select
-                  required
-                  value={form.mata_kuliah_id}
-                  onChange={(e) => handleMkChange(e.target.value)}
-                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-                >
-                  <option value="">-- Pilih Mata Kuliah --</option>
-                  {mkList.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.kode_mk} — {m.nama_mk} ({m.sks} SKS)
-                    </option>
-                  ))}
-                </select>
-              </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <form onSubmit={handleSave} noValidate className="flex min-h-0 flex-1 flex-col">
+              <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Dosen <span className="text-red-500">*</span>
+                    Mata Kuliah <span className="text-red-500">*</span>
                   </label>
                   <select
                     required
-                    value={form.dosen_id}
-                    onChange={(e) => setForm({ ...form, dosen_id: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                    value={form.mata_kuliah_id}
+                    onChange={(e) => handleMkChange(e.target.value)}
+                    className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none sm:px-3 sm:text-sm"
                   >
-                    <option value="">-- Pilih Dosen --</option>
-                    {dosenList.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.nama}
-                        {d.gelar ? `, ${d.gelar}` : ''}
+                    <option value="">-- Pilih Mata Kuliah --</option>
+                    {mkList.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.kode_mk} — {m.nama_mk} ({m.sks} SKS)
                       </option>
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Kelas <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    required
-                    value={form.kelas_id}
-                    onChange={(e) => {
-                      const k = kelasList.find((kl) => String(kl.id) === e.target.value);
-                      setForm({
-                        ...form,
-                        kelas_id: e.target.value,
-                        semester: k ? k.semester : form.semester,
-                      });
-                    }}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-                  >
-                    <option value="">-- Pilih Kelas --</option>
-                    {kelasList.map((k) => (
-                      <option key={k.id} value={k.id}>
-                        {k.nama_kelas} (Sem {k.semester})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Hari <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    required
-                    value={form.hari}
-                    onChange={(e) => setForm({ ...form, hari: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-                  >
-                    <option value="">-- Pilih Hari --</option>
-                    {HARI_OPTIONS.map((h) => (
-                      <option key={h} value={h}>
-                        {h}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Jam Mulai <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={form.jam_mulai}
-                    onChange={(e) => handleStartTimeChange(e.target.value)}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-blue-600 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Jam Selesai{' '}
-                    <span className="text-[11px] font-normal text-blue-600">(Otomatis)</span>
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={form.jam_selesai}
-                    onChange={(e) => setForm({ ...form, jam_selesai: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-sm focus:border-blue-600 focus:outline-none"
-                  />
-                  <p className="mt-1 text-[10px] text-slate-500">
-                    {form.sks} SKS = {Number(form.sks || 2) * 45} menit
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Ruangan <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    required
-                    value={form.ruangan_id}
-                    onChange={(e) => setForm({ ...form, ruangan_id: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-                  >
-                    <option value="">-- Pilih Ruangan --</option>
-                    {ruanganList
-                      .filter((ru) => ru.status_ruangan === 'TERSEDIA')
-                      .map((ru) => (
-                        <option key={ru.id} value={ru.id}>
-                          {ru.kode_ruangan} — {ru.nama_ruangan}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Dosen <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      required
+                      value={form.dosen_id}
+                      onChange={(e) => setForm({ ...form, dosen_id: e.target.value })}
+                      className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none sm:px-3 sm:text-sm"
+                    >
+                      <option value="">-- Pilih Dosen --</option>
+                      {dosenList.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.nama}
+                          {d.gelar ? `, ${d.gelar}` : ''}
                         </option>
                       ))}
-                  </select>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Kelas <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      required
+                      value={form.kelas_id}
+                      onChange={(e) => {
+                        const k = kelasList.find((kl) => String(kl.id) === e.target.value);
+                        setForm({
+                          ...form,
+                          kelas_id: e.target.value,
+                          semester: k ? k.semester : form.semester,
+                        });
+                      }}
+                      className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none sm:px-3 sm:text-sm"
+                    >
+                      <option value="">-- Pilih Kelas --</option>
+                      {kelasList.map((k) => (
+                        <option key={k.id} value={k.id}>
+                          {k.nama_kelas} (Sem {k.semester})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">SKS</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={6}
-                    required
-                    value={form.sks}
-                    onChange={(e) => handleSksChange(Number(e.target.value))}
-                    className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-blue-600 focus:outline-none"
-                  />
+
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Hari <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      required
+                      value={form.hari}
+                      onChange={(e) => setForm({ ...form, hari: e.target.value })}
+                      className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none sm:px-3 sm:text-sm"
+                    >
+                      <option value="">-- Pilih Hari --</option>
+                      {HARI_OPTIONS.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Ruangan <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      required
+                      value={form.ruangan_id}
+                      onChange={(e) => setForm({ ...form, ruangan_id: e.target.value })}
+                      className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none sm:px-3 sm:text-sm"
+                    >
+                      <option value="">-- Pilih Ruangan --</option>
+                      {ruanganList
+                        .filter((ru) => ru.status_ruangan === 'TERSEDIA')
+                        .map((ru) => (
+                          <option key={ru.id} value={ru.id}>
+                            {ru.kode_ruangan} — {ru.nama_ruangan}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Jenis</label>
-                  <select
-                    value={form.jenis_jadwal}
-                    onChange={(e) => setForm({ ...form, jenis_jadwal: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-                  >
-                    <option value="NORMAL">Jadwal Normal</option>
-                    <option value="PENGGANTI">Jadwal Pengganti</option>
-                  </select>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Jam Mulai <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="time"
+                      required
+                      value={form.jam_mulai}
+                      onChange={(e) => handleStartTimeChange(e.target.value)}
+                      className="w-full rounded-md border border-slate-300 px-2.5 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none sm:px-3 sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Jam Selesai{' '}
+                      <span className="text-[10px] font-normal text-blue-600">
+                        ({form.sks} SKS · {Number(form.sks || 2) * 45}m)
+                      </span>
+                    </label>
+                    <input
+                      type="time"
+                      required
+                      value={form.jam_selesai}
+                      onChange={(e) => setForm({ ...form, jam_selesai: e.target.value })}
+                      className="w-full rounded-md border border-slate-300 bg-slate-50 px-2.5 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none sm:px-3 sm:text-sm"
+                    />
+                  </div>
                 </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">SKS</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={6}
+                      required
+                      value={form.sks}
+                      onChange={(e) => handleSksChange(Number(e.target.value))}
+                      className="w-full rounded-md border border-slate-300 px-2.5 py-2 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none sm:px-3 sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">Jenis</label>
+                    <select
+                      value={form.jenis_jadwal}
+                      onChange={(e) => setForm({ ...form, jenis_jadwal: e.target.value })}
+                      className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none sm:px-3 sm:text-sm"
+                    >
+                      <option value="NORMAL">Jadwal Normal</option>
+                      <option value="PENGGANTI">Jadwal Pengganti</option>
+                    </select>
+                  </div>
+                </div>
+
+                {conflicts.length > 0 && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                    <div className="mb-1 flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                      <span>Konflik Jadwal Terdeteksi</span>
+                    </div>
+                    <ul className="list-disc space-y-0.5 pl-4">
+                      {conflicts.map((c, idx) => (
+                        <li key={idx}>
+                          <strong>{c.type}:</strong> {c.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {formError && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    {formError}
+                  </div>
+                )}
               </div>
 
-              {conflicts.length > 0 && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
-                    <AlertTriangle className="h-4 w-4 text-amber-600" />
-                    <span>Konflik Jadwal Terdeteksi</span>
-                  </div>
-                  <ul className="list-disc space-y-0.5 pl-4">
-                    {conflicts.map((c, idx) => (
-                      <li key={idx}>
-                        <strong>{c.type}:</strong> {c.message}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {formError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                  {formError}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-md border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={saving || conflicts.length > 0}
-                  className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
                 >
                   {saving ? 'Menyimpan...' : 'Simpan Roster'}
                 </button>
@@ -1071,47 +1097,57 @@ export function SmartRosterPage() {
 
       {/* ── CSV Import Modal ─────────────────────────────────────── */}
       {csvModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-xl rounded-xl border border-slate-200 bg-white shadow-lg">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <h3 className="text-base font-semibold text-slate-900">Import Roster via CSV</h3>
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-2 sm:items-center sm:p-4"
+          onClick={() => setCsvModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 sm:px-5 sm:py-4">
+              <h3 className="text-sm font-semibold text-slate-900 sm:text-base">
+                Import Roster via CSV
+              </h3>
               <button
                 type="button"
                 onClick={() => setCsvModalOpen(false)}
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="rounded p-1.5 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <form onSubmit={handleCsvImport} className="space-y-3.5 px-5 py-4">
-              <p className="text-xs text-slate-600">
-                Format kolom:{' '}
-                <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px]">
-                  Kelas, Semester, Mata kuliah, SKS, Dosen, Hari, Jam, Ruang
-                </code>
-              </p>
-              <input
-                type="file"
-                accept=".csv,.txt"
-                onChange={handleFileUpload}
-                className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border file:border-slate-200 file:bg-slate-50 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 file:hover:bg-slate-100"
-              />
-              <textarea
-                rows={6}
-                value={csvText}
-                onChange={(e) => setCsvText(e.target.value)}
-                className="w-full rounded-md border border-slate-300 p-3 font-mono text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
-              />
-              {csvError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                  {csvError}
-                </div>
-              )}
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <form onSubmit={handleCsvImport} className="flex min-h-0 flex-1 flex-col">
+              <div className="flex-1 space-y-3.5 overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4">
+                <p className="text-xs text-slate-600">
+                  Format kolom:{' '}
+                  <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px]">
+                    Kelas, Semester, Mata kuliah, SKS, Dosen, Hari, Jam, Ruang
+                  </code>
+                </p>
+                <input
+                  type="file"
+                  accept=".csv,.txt"
+                  onChange={handleFileUpload}
+                  className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border file:border-slate-200 file:bg-slate-50 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 file:hover:bg-slate-100"
+                />
+                <textarea
+                  rows={6}
+                  value={csvText}
+                  onChange={(e) => setCsvText(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 p-3 font-mono text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
+                />
+                {csvError && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    {csvError}
+                  </div>
+                )}
+              </div>
+              <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">
                 <button
                   type="button"
                   onClick={() => setCsvModalOpen(false)}
-                  className="rounded-md border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Batal
                 </button>
@@ -1141,14 +1177,14 @@ export function SmartRosterPage() {
       {/* ── Detail Modal ─────────────────────────────────────────── */}
       {detailRoster && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-2 sm:items-center sm:p-4"
           onClick={() => setDetailRoster(null)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-lg"
+            className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
               <div>
                 <p className="font-mono text-[11px] font-medium text-blue-600">
                   {detailRoster.kode_mk} · {detailRoster.sks} SKS ·{' '}
@@ -1166,7 +1202,7 @@ export function SmartRosterPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="space-y-3 px-5 py-4 text-xs">
+            <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5 text-xs sm:px-5 sm:py-4">
               <div className="flex items-start gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3">
                 <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
                 <div>
@@ -1211,7 +1247,7 @@ export function SmartRosterPage() {
                 </span>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
+            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">
               <button
                 type="button"
                 onClick={() => {
@@ -1219,7 +1255,7 @@ export function SmartRosterPage() {
                   setDetailRoster(null);
                   openEditModal(target);
                 }}
-                className="rounded-md border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 Edit Jadwal
               </button>

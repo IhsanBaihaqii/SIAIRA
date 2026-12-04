@@ -59,12 +59,13 @@ function ProgressBar({
   tone = 'blue',
 }: {
   value: number;
-  tone?: 'blue' | 'emerald' | 'amber';
+  tone?: 'blue' | 'emerald' | 'amber' | 'slate';
 }) {
   const colorMap = {
     blue: 'bg-blue-600',
     emerald: 'bg-emerald-600',
     amber: 'bg-amber-500',
+    slate: 'bg-slate-600',
   };
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">

@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MainLayout } from './layouts/MainLayout';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { SmartRosterPage } from './pages/roster/SmartRosterPage';
+import { ExamsPage } from './pages/exams/ExamsPage';
 import { AttendancePage } from './pages/attendance/AttendancePage';
 import { ReplacementPage } from './pages/replacement/ReplacementPage';
 import { TeachingProgressPage } from './pages/progress/TeachingProgressPage';
@@ -16,6 +17,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/roster" element={<SmartRosterPage />} />
+          <Route path="/exams" element={<ExamsPage />} />
           <Route path="/attendance" element={<AttendancePage />} />
           <Route path="/replacement" element={<ReplacementPage />} />
           <Route path="/progress" element={<TeachingProgressPage />} />

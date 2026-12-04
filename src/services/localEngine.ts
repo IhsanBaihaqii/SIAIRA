@@ -61,6 +61,25 @@ interface Roster {
   status_aktif: number;
 }
 
+interface JadwalUjian {
+  id: number;
+  jenis_ujian: 'UTS' | 'UAS';
+  mata_kuliah_id: number;
+  dosen_id: number;
+  kelas_id: number;
+  ruangan_id: number;
+  semester: number;
+  tanggal_ujian: string;
+  hari: string;
+  jam_mulai: string;
+  jam_selesai: string;
+  sks: number;
+  jumlah_pertemuan: number;
+  status_ujian: 'TERJADWAL' | 'TERLAKSANA' | 'DIBATALKAN';
+  catatan: string;
+  created_at: string;
+}
+
 interface Pertemuan {
   id: number;
   roster_id: number | null;
@@ -160,6 +179,7 @@ interface LocalDB {
   mata_kuliah: MataKuliah[];
   ruangan: Ruangan[];
   roster: Roster[];
+  jadwal_ujian: JadwalUjian[];
   pertemuan: Pertemuan[];
   absensi_dosen: AbsensiDosen[];
   beban_pengganti: BebanPengganti[];
@@ -177,6 +197,7 @@ function createInitialDb(): LocalDB {
       mata_kuliah: 8,
       ruangan: 7,
       roster: 8,
+      jadwal_ujian: 2,
       pertemuan: 1,
       absensi_dosen: 1,
       beban_pengganti: 1,
@@ -229,6 +250,26 @@ function createInitialDb(): LocalDB {
       { id: 6, mata_kuliah_id: 5, dosen_id: 6, kelas_id: 1, ruangan_id: 1, semester: 5, hari: 'Sabtu', jam_mulai: '10:30', jam_selesai: '12:00', sks: 2, jenis_jadwal: 'NORMAL', status_aktif: 1 },
       { id: 7, mata_kuliah_id: 7, dosen_id: 7, kelas_id: 1, ruangan_id: 6, semester: 5, hari: 'Sabtu', jam_mulai: '14:00', jam_selesai: '15:30', sks: 2, jenis_jadwal: 'NORMAL', status_aktif: 1 },
     ],
+    jadwal_ujian: [
+      {
+        id: 1,
+        jenis_ujian: 'UAS',
+        mata_kuliah_id: 1,
+        dosen_id: 1,
+        kelas_id: 1,
+        ruangan_id: 1,
+        semester: 5,
+        tanggal_ujian: '2027-01-08',
+        hari: 'Jumat',
+        jam_mulai: '09:00',
+        jam_selesai: '10:30',
+        sks: 2,
+        jumlah_pertemuan: 1,
+        status_ujian: 'TERJADWAL',
+        catatan: 'Ujian Akhir Semester (1 Pertemuan)',
+        created_at: new Date().toISOString(),
+      },
+    ],
     pertemuan: [],
     absensi_dosen: [],
     beban_pengganti: [],
@@ -239,13 +280,58 @@ function createInitialDb(): LocalDB {
   };
 }
 
+function migrateExamTableIfMissing(db: LocalDB): LocalDB {
+  let changed = false;
+  if (!db.nextId || typeof db.nextId !== 'object') {
+    db.nextId = {};
+    changed = true;
+  }
+  if (!Array.isArray(db.jadwal_ujian)) {
+    db.jadwal_ujian = [];
+    db.nextId.jadwal_ujian = 1;
+    const mkBi = db.mata_kuliah.find(
+      (m) => m.nama_mk.toLowerCase() === 'bahasa indonesia' || m.kode_mk === 'MBB601203'
+    );
+    const ru302 = db.ruangan.find((r) => r.kode_ruangan === '302') || db.ruangan[0];
+    if (mkBi && ru302) {
+      const k = db.kelas.find((kl) => kl.id === mkBi.kelas_id);
+      db.jadwal_ujian.push({
+        id: allocId(db, 'jadwal_ujian'),
+        jenis_ujian: 'UAS',
+        mata_kuliah_id: mkBi.id,
+        dosen_id: mkBi.dosen_id,
+        kelas_id: mkBi.kelas_id,
+        ruangan_id: ru302.id,
+        semester: k?.semester || 5,
+        tanggal_ujian: '2027-01-08',
+        hari: 'Jumat',
+        jam_mulai: '09:00',
+        jam_selesai: '10:30',
+        sks: mkBi.sks || 2,
+        jumlah_pertemuan: 1,
+        status_ujian: 'TERJADWAL',
+        catatan: 'Ujian Akhir Semester (1 Pertemuan)',
+        created_at: new Date().toISOString(),
+      });
+    }
+    changed = true;
+  } else if (!db.nextId.jadwal_ujian) {
+    db.nextId.jadwal_ujian = db.jadwal_ujian.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+    changed = true;
+  }
+  if (changed) {
+    saveDb(db);
+  }
+  return db;
+}
+
 function loadDb(): LocalDB {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as LocalDB;
       if (parsed && Array.isArray(parsed.dosen) && Array.isArray(parsed.roster)) {
-        return parsed;
+        return migrateExamTableIfMissing(parsed);
       }
     }
     const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
@@ -258,8 +344,9 @@ function loadDb(): LocalDB {
         (legacy.absensi_dosen?.length || 0) === 0 &&
         legacy.mata_kuliah?.some((m) => m.kode_mk === 'MK-501');
       if (legacy && Array.isArray(legacy.dosen) && !isOldPlaceholder) {
-        saveDb(legacy);
-        return legacy;
+        const migrated = migrateExamTableIfMissing(legacy);
+        saveDb(migrated);
+        return migrated;
       }
     }
   } catch {
@@ -392,6 +479,91 @@ function enrichRoster(db: LocalDB, r: Roster) {
     kode_mk: mk?.kode_mk || '',
     nama_mk: mk?.nama_mk || '',
     target_pertemuan: mk?.target_pertemuan || 17,
+    nidn: d?.nidn || '',
+    dosen_nama: d?.nama || '',
+    dosen_gelar: d?.gelar || '',
+    nama_kelas: k?.nama_kelas || '',
+    tahun_akademik: k?.tahun_akademik || '',
+    program_studi: k?.program_studi || '',
+    kode_ruangan: ru?.kode_ruangan || '',
+    nama_ruangan: ru?.nama_ruangan || '',
+    lokasi: ru?.lokasi || '',
+  };
+}
+
+function detectExamConflicts(
+  db: LocalDB,
+  params: {
+    tanggal_ujian: string;
+    jam_mulai: string;
+    jam_selesai: string;
+    ruangan_id: number;
+    dosen_id: number;
+    kelas_id: number;
+    mata_kuliah_id: number;
+    jenis_ujian: 'UTS' | 'UAS';
+    excludeExamId?: number;
+  }
+) {
+  const conflicts: Array<{
+    type: 'RUANGAN' | 'DOSEN' | 'KELAS' | 'DUPLIKAT';
+    message: string;
+  }> = [];
+
+  for (const ju of db.jadwal_ujian) {
+    if (ju.status_ujian === 'DIBATALKAN') continue;
+    if (params.excludeExamId && ju.id === params.excludeExamId) continue;
+
+    const mk = db.mata_kuliah.find((m) => m.id === ju.mata_kuliah_id);
+    const namaMk = mk?.nama_mk || 'Mata Kuliah';
+
+    if (ju.mata_kuliah_id === params.mata_kuliah_id && ju.jenis_ujian === params.jenis_ujian) {
+      conflicts.push({
+        type: 'DUPLIKAT',
+        message: `${params.jenis_ujian} untuk ${namaMk} sudah dijadwalkan pada ${ju.tanggal_ujian} (1 pertemuan).`,
+      });
+    }
+
+    if (ju.tanggal_ujian !== params.tanggal_ujian) continue;
+    if (!timesOverlap(params.jam_mulai, params.jam_selesai, ju.jam_mulai, ju.jam_selesai)) continue;
+
+    const dosen = db.dosen.find((d) => d.id === ju.dosen_id);
+    const kelas = db.kelas.find((k) => k.id === ju.kelas_id);
+    const ruang = db.ruangan.find((ru) => ru.id === ju.ruangan_id);
+
+    if (ju.ruangan_id === params.ruangan_id) {
+      conflicts.push({
+        type: 'RUANGAN',
+        message: `Ruang ${ruang?.kode_ruangan || ''} pada ${params.tanggal_ujian} sudah dipakai ${ju.jenis_ujian} ${namaMk} (${ju.jam_mulai}–${ju.jam_selesai}).`,
+      });
+    }
+    if (ju.dosen_id === params.dosen_id) {
+      const fullDosen = dosen?.gelar ? `${dosen.nama}, ${dosen.gelar}` : dosen?.nama || 'Dosen';
+      conflicts.push({
+        type: 'DOSEN',
+        message: `${fullDosen} sedang mengawas ${ju.jenis_ujian} ${namaMk} pada ${ju.jam_mulai}–${ju.jam_selesai}.`,
+      });
+    }
+    if (ju.kelas_id === params.kelas_id) {
+      conflicts.push({
+        type: 'KELAS',
+        message: `Kelas ${kelas?.nama_kelas || ''} sudah memiliki ujian ${ju.jenis_ujian} ${namaMk} (${ju.jam_mulai}–${ju.jam_selesai}).`,
+      });
+    }
+  }
+
+  return conflicts;
+}
+
+function enrichExam(db: LocalDB, ju: JadwalUjian) {
+  const mk = db.mata_kuliah.find((m) => m.id === ju.mata_kuliah_id);
+  const d = db.dosen.find((ds) => ds.id === ju.dosen_id);
+  const k = db.kelas.find((kl) => kl.id === ju.kelas_id);
+  const ru = db.ruangan.find((rm) => rm.id === ju.ruangan_id);
+  return {
+    ...ju,
+    kode_mk: mk?.kode_mk || '',
+    nama_mk: mk?.nama_mk || '',
     nidn: d?.nidn || '',
     dosen_nama: d?.nama || '',
     dosen_gelar: d?.gelar || '',
@@ -1015,7 +1187,7 @@ function answerFromLocalSnapshot(
 }
 
 export async function handleLocalApiRequest(
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
   body?: Record<string, unknown>,
   params?: Record<string, unknown>
@@ -1366,6 +1538,29 @@ export async function handleLocalApiRequest(
         };
       });
 
+    const exams = db.jadwal_ujian
+      .slice()
+      .sort((a, b) => a.tanggal_ujian.localeCompare(b.tanggal_ujian) || a.jam_mulai.localeCompare(b.jam_mulai))
+      .map((ju) => {
+        const ex = enrichExam(db, ju);
+        return {
+          jenis_ujian: ex.jenis_ujian,
+          tanggal_ujian: ex.tanggal_ujian,
+          hari: ex.hari,
+          jam_mulai: ex.jam_mulai,
+          jam_selesai: ex.jam_selesai,
+          sks: ex.sks,
+          jumlah_pertemuan: ex.jumlah_pertemuan,
+          status_ujian: ex.status_ujian,
+          catatan: ex.catatan,
+          nama_mk: ex.nama_mk,
+          nama_kelas: ex.nama_kelas,
+          semester: ex.semester,
+          kode_ruangan: ex.kode_ruangan,
+          dosen: ex.dosen_gelar ? `${ex.dosen_nama}, ${ex.dosen_gelar}` : ex.dosen_nama,
+        };
+      });
+
     const replacements = db.jadwal_pengganti.map((jp) => {
       const mk = db.mata_kuliah.find((m) => m.id === jp.mata_kuliah_id);
       const d = db.dosen.find((ds) => ds.id === jp.dosen_id);
@@ -1407,6 +1602,7 @@ export async function handleLocalApiRequest(
       lecturers,
       courses,
       rosters,
+      exams,
       replacements,
       rooms,
       classes,
@@ -1418,6 +1614,7 @@ export async function handleLocalApiRequest(
       lecturers?: Array<Record<string, unknown>>;
       courses?: Array<Record<string, unknown>>;
       rosters?: Array<Record<string, unknown>>;
+      exams?: Array<Record<string, unknown>>;
       rooms?: Array<Record<string, unknown>>;
       classes?: Array<Record<string, unknown>>;
     };
@@ -1427,9 +1624,10 @@ export async function handleLocalApiRequest(
       (!Array.isArray(payload.lecturers) &&
         !Array.isArray(payload.courses) &&
         !Array.isArray(payload.rosters) &&
+        !Array.isArray(payload.exams) &&
         !Array.isArray(payload.rooms))
     ) {
-      throw new Error('Format JSON tidak valid. Harus berisi lecturers, courses, rosters, atau rooms.');
+      throw new Error('Format JSON tidak valid. Harus berisi lecturers, courses, rosters, exams, atau rooms.');
     }
 
     const nextDb: LocalDB = {
@@ -1439,6 +1637,7 @@ export async function handleLocalApiRequest(
         mata_kuliah: 1,
         ruangan: 1,
         roster: 1,
+        jadwal_ujian: 1,
         pertemuan: 1,
         absensi_dosen: 1,
         beban_pengganti: 1,
@@ -1452,6 +1651,7 @@ export async function handleLocalApiRequest(
       mata_kuliah: [],
       ruangan: [],
       roster: [],
+      jadwal_ujian: [],
       pertemuan: [],
       absensi_dosen: [],
       beban_pengganti: [],
@@ -1631,15 +1831,82 @@ export async function handleLocalApiRequest(
       });
     }
 
+    for (const ex of payload.exams || []) {
+      const namaMk = String(ex.nama_mk || '').trim();
+      const namaKelas = String(ex.nama_kelas || '24M11').trim();
+      const kodeRuangan = String(ex.kode_ruangan || '').trim();
+      const dosenLabel = String(ex.dosen || '').trim();
+      const tanggalUjian = String(ex.tanggal_ujian || '').trim();
+      if (!namaMk || !kodeRuangan || !tanggalUjian) continue;
+
+      let roomId = roomMap.get(kodeRuangan.toLowerCase());
+      if (!roomId) {
+        roomId = allocId(nextDb, 'ruangan');
+        nextDb.ruangan.push({
+          id: roomId,
+          kode_ruangan: kodeRuangan,
+          nama_ruangan: `Ruang ${kodeRuangan}`,
+          kapasitas: 40,
+          lokasi: '',
+          status_ruangan: 'TERSEDIA',
+        });
+        roomMap.set(kodeRuangan.toLowerCase(), roomId);
+      }
+
+      let mkInfo = mkMap.get(`${namaMk.toLowerCase()}::${namaKelas.toLowerCase()}`) || mkMap.get(namaMk.toLowerCase());
+      if (!mkInfo) {
+        const dosenId = ensureDosenByLabel(dosenLabel || 'Dosen');
+        const semester = Number(ex.semester || 5);
+        const kelasId = ensureKelas(namaKelas, semester);
+        const mkId = allocId(nextDb, 'mata_kuliah');
+        nextDb.mata_kuliah.push({
+          id: mkId,
+          kode_mk: `MK-${mkId + 100}`,
+          nama_mk: namaMk,
+          sks: Number(ex.sks || 2),
+          dosen_id: dosenId,
+          kelas_id: kelasId,
+          target_pertemuan: 17,
+        });
+        mkInfo = { id: mkId, dosen_id: dosenId, kelas_id: kelasId, semester };
+        mkMap.set(namaMk.toLowerCase(), mkInfo);
+      }
+
+      const dosenId = dosenLabel ? ensureDosenByLabel(dosenLabel) : mkInfo.dosen_id;
+      const jenisUjian = String(ex.jenis_ujian || 'UAS').toUpperCase() === 'UTS' ? 'UTS' : 'UAS';
+      const statusUjian = (['TERJADWAL', 'TERLAKSANA', 'DIBATALKAN'].includes(String(ex.status_ujian || ''))
+        ? String(ex.status_ujian)
+        : 'TERJADWAL') as JadwalUjian['status_ujian'];
+      nextDb.jadwal_ujian.push({
+        id: allocId(nextDb, 'jadwal_ujian'),
+        jenis_ujian: jenisUjian,
+        mata_kuliah_id: mkInfo.id,
+        dosen_id: dosenId,
+        kelas_id: mkInfo.kelas_id,
+        ruangan_id: roomId,
+        semester: Number(ex.semester || mkInfo.semester),
+        tanggal_ujian: tanggalUjian,
+        hari: String(ex.hari || getDayNameFromDate(tanggalUjian)).trim(),
+        jam_mulai: String(ex.jam_mulai || '09:00').trim(),
+        jam_selesai: String(ex.jam_selesai || '10:30').trim(),
+        sks: Number(ex.sks || 2),
+        jumlah_pertemuan: Number(ex.jumlah_pertemuan || 1),
+        status_ujian: statusUjian,
+        catatan: String(ex.catatan || '').trim(),
+        created_at: new Date().toISOString(),
+      });
+    }
+
     saveDb(nextDb);
     return {
-      message: `Data berhasil diimpor (${nextDb.dosen.length} dosen, ${nextDb.mata_kuliah.length} mata kuliah, ${nextDb.roster.length} roster, ${nextDb.ruangan.length} ruangan).`,
+      message: `Data berhasil diimpor (${nextDb.dosen.length} dosen, ${nextDb.mata_kuliah.length} mata kuliah, ${nextDb.roster.length} roster, ${nextDb.jadwal_ujian.length} ujian, ${nextDb.ruangan.length} ruangan).`,
       counts: {
         lecturers: nextDb.dosen.length,
         classes: nextDb.kelas.length,
         rooms: nextDb.ruangan.length,
         courses: nextDb.mata_kuliah.length,
         rosters: nextDb.roster.length,
+        exams: nextDb.jadwal_ujian.length,
       },
     };
   }
@@ -1652,6 +1919,7 @@ export async function handleLocalApiRequest(
         mata_kuliah: 1,
         ruangan: 1,
         roster: 1,
+        jadwal_ujian: 1,
         pertemuan: 1,
         absensi_dosen: 1,
         beban_pengganti: 1,
@@ -1665,6 +1933,7 @@ export async function handleLocalApiRequest(
       mata_kuliah: [],
       ruangan: [],
       roster: [],
+      jadwal_ujian: [],
       pertemuan: [],
       absensi_dosen: [],
       beban_pengganti: [],
@@ -1947,6 +2216,245 @@ export async function handleLocalApiRequest(
     return { message: `${count} jadwal berhasil diimpor.`, count };
   }
 
+  // ================= EXAMS (UTS / UAS) =================
+  if (cleanPath === '/exams' && method === 'GET') {
+    let rows = [...db.jadwal_ujian];
+    if (params?.jenis_ujian && params.jenis_ujian !== 'all') {
+      rows = rows.filter((ju) => ju.jenis_ujian === String(params.jenis_ujian));
+    }
+    if (params?.kelas_id && params.kelas_id !== 'all') {
+      rows = rows.filter((ju) => ju.kelas_id === Number(params.kelas_id));
+    }
+    if (params?.semester && params.semester !== 'all') {
+      rows = rows.filter((ju) => ju.semester === Number(params.semester));
+    }
+    if (params?.dosen_id && params.dosen_id !== 'all') {
+      rows = rows.filter((ju) => ju.dosen_id === Number(params.dosen_id));
+    }
+    if (params?.status_ujian && params.status_ujian !== 'all') {
+      rows = rows.filter((ju) => ju.status_ujian === String(params.status_ujian));
+    }
+    rows.sort((a, b) => a.tanggal_ujian.localeCompare(b.tanggal_ujian) || a.jam_mulai.localeCompare(b.jam_mulai));
+    return { data: rows.map((ju) => enrichExam(db, ju)) };
+  }
+
+  if (cleanPath === '/exams/check-conflict' && method === 'POST') {
+    const {
+      tanggal_ujian,
+      jam_mulai,
+      jam_selesai,
+      ruangan_id,
+      dosen_id,
+      kelas_id,
+      mata_kuliah_id,
+      jenis_ujian,
+      exclude_exam_id,
+    } = body || {};
+    const start = normalizeTime(String(jam_mulai || ''));
+    const end = normalizeTime(String(jam_selesai || ''));
+    if (
+      !tanggal_ujian ||
+      !start ||
+      !end ||
+      !ruangan_id ||
+      !dosen_id ||
+      !kelas_id ||
+      !mata_kuliah_id ||
+      (jenis_ujian !== 'UTS' && jenis_ujian !== 'UAS')
+    ) {
+      return { conflicts: [] };
+    }
+    return {
+      conflicts: detectExamConflicts(db, {
+        tanggal_ujian: String(tanggal_ujian),
+        jam_mulai: start,
+        jam_selesai: end,
+        ruangan_id: Number(ruangan_id),
+        dosen_id: Number(dosen_id),
+        kelas_id: Number(kelas_id),
+        mata_kuliah_id: Number(mata_kuliah_id),
+        jenis_ujian,
+        excludeExamId: exclude_exam_id ? Number(exclude_exam_id) : undefined,
+      }),
+    };
+  }
+
+  if (cleanPath === '/exams' && method === 'POST') {
+    const {
+      jenis_ujian,
+      mata_kuliah_id,
+      dosen_id,
+      kelas_id,
+      ruangan_id,
+      semester,
+      tanggal_ujian,
+      jam_mulai,
+      jam_selesai,
+      sks,
+      catatan = '',
+    } = body || {};
+
+    const start = normalizeTime(String(jam_mulai || ''));
+    const end = normalizeTime(String(jam_selesai || ''));
+    if (
+      (jenis_ujian !== 'UTS' && jenis_ujian !== 'UAS') ||
+      !mata_kuliah_id ||
+      !dosen_id ||
+      !kelas_id ||
+      !ruangan_id ||
+      !semester ||
+      !tanggal_ujian ||
+      !start ||
+      !end ||
+      !sks
+    ) {
+      throw new Error('Seluruh field jadwal ujian wajib diisi dengan benar.');
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(tanggal_ujian))) {
+      throw new Error('Format tanggal ujian tidak valid (YYYY-MM-DD).');
+    }
+    if (timeToMinutes(start) >= timeToMinutes(end)) {
+      throw new Error('Jam selesai ujian harus lebih besar daripada jam mulai.');
+    }
+
+    const ruangan = db.ruangan.find((r) => r.id === Number(ruangan_id));
+    if (!ruangan || ruangan.status_ruangan !== 'TERSEDIA') {
+      throw new Error('Ruangan tidak tersedia untuk dijadwalkan.');
+    }
+
+    const conflicts = detectExamConflicts(db, {
+      tanggal_ujian: String(tanggal_ujian),
+      jam_mulai: start,
+      jam_selesai: end,
+      ruangan_id: Number(ruangan_id),
+      dosen_id: Number(dosen_id),
+      kelas_id: Number(kelas_id),
+      mata_kuliah_id: Number(mata_kuliah_id),
+      jenis_ujian,
+    });
+    if (conflicts.length > 0) {
+      throw new Error(`Konflik jadwal ujian terdeteksi: ${conflicts.map((c) => c.message).join(' ')}`);
+    }
+
+    const created: JadwalUjian = {
+      id: allocId(db, 'jadwal_ujian'),
+      jenis_ujian,
+      mata_kuliah_id: Number(mata_kuliah_id),
+      dosen_id: Number(dosen_id),
+      kelas_id: Number(kelas_id),
+      ruangan_id: Number(ruangan_id),
+      semester: Number(semester),
+      tanggal_ujian: String(tanggal_ujian),
+      hari: getDayNameFromDate(String(tanggal_ujian)),
+      jam_mulai: start,
+      jam_selesai: end,
+      sks: Number(sks),
+      jumlah_pertemuan: 1,
+      status_ujian: 'TERJADWAL',
+      catatan: String(catatan || '').trim(),
+      created_at: new Date().toISOString(),
+    };
+    db.jadwal_ujian.push(created);
+    saveDb(db);
+    return { data: enrichExam(db, created) };
+  }
+
+  const examStatusMatch = cleanPath.match(/^\/exams\/(\d+)\/status$/);
+  if (examStatusMatch && method === 'PATCH') {
+    const id = Number(examStatusMatch[1]);
+    const idx = db.jadwal_ujian.findIndex((ju) => ju.id === id);
+    if (idx === -1) throw new Error('Jadwal ujian tidak ditemukan.');
+    const statusUjian = String(body?.status_ujian || '');
+    if (!['TERJADWAL', 'TERLAKSANA', 'DIBATALKAN'].includes(statusUjian)) {
+      throw new Error('Status ujian tidak valid.');
+    }
+    db.jadwal_ujian[idx].status_ujian = statusUjian as JadwalUjian['status_ujian'];
+    saveDb(db);
+    return { data: db.jadwal_ujian[idx] };
+  }
+
+  const examIdMatch = cleanPath.match(/^\/exams\/(\d+)$/);
+  if (examIdMatch && method === 'PUT') {
+    const id = Number(examIdMatch[1]);
+    const idx = db.jadwal_ujian.findIndex((ju) => ju.id === id);
+    if (idx === -1) throw new Error('Jadwal ujian tidak ditemukan.');
+    const {
+      jenis_ujian,
+      mata_kuliah_id,
+      dosen_id,
+      kelas_id,
+      ruangan_id,
+      semester,
+      tanggal_ujian,
+      jam_mulai,
+      jam_selesai,
+      sks,
+      status_ujian = 'TERJADWAL',
+      catatan = '',
+    } = body || {};
+
+    const start = normalizeTime(String(jam_mulai || ''));
+    const end = normalizeTime(String(jam_selesai || ''));
+    if (
+      (jenis_ujian !== 'UTS' && jenis_ujian !== 'UAS') ||
+      !mata_kuliah_id ||
+      !dosen_id ||
+      !kelas_id ||
+      !ruangan_id ||
+      !semester ||
+      !tanggal_ujian ||
+      !start ||
+      !end ||
+      !sks
+    ) {
+      throw new Error('Seluruh field jadwal ujian wajib diisi.');
+    }
+    if (timeToMinutes(start) >= timeToMinutes(end)) {
+      throw new Error('Jam selesai ujian harus lebih besar dari jam mulai.');
+    }
+
+    const conflicts = detectExamConflicts(db, {
+      tanggal_ujian: String(tanggal_ujian),
+      jam_mulai: start,
+      jam_selesai: end,
+      ruangan_id: Number(ruangan_id),
+      dosen_id: Number(dosen_id),
+      kelas_id: Number(kelas_id),
+      mata_kuliah_id: Number(mata_kuliah_id),
+      jenis_ujian,
+      excludeExamId: id,
+    });
+    if (conflicts.length > 0) {
+      throw new Error(`Konflik jadwal ujian terdeteksi: ${conflicts.map((c) => c.message).join(' ')}`);
+    }
+
+    db.jadwal_ujian[idx] = {
+      ...db.jadwal_ujian[idx],
+      jenis_ujian,
+      mata_kuliah_id: Number(mata_kuliah_id),
+      dosen_id: Number(dosen_id),
+      kelas_id: Number(kelas_id),
+      ruangan_id: Number(ruangan_id),
+      semester: Number(semester),
+      tanggal_ujian: String(tanggal_ujian),
+      hari: getDayNameFromDate(String(tanggal_ujian)),
+      jam_mulai: start,
+      jam_selesai: end,
+      sks: Number(sks),
+      status_ujian: String(status_ujian) as JadwalUjian['status_ujian'],
+      catatan: String(catatan || '').trim(),
+    };
+    saveDb(db);
+    return { data: enrichExam(db, db.jadwal_ujian[idx]) };
+  }
+
+  if (examIdMatch && method === 'DELETE') {
+    const id = Number(examIdMatch[1]);
+    db.jadwal_ujian = db.jadwal_ujian.filter((ju) => ju.id !== id);
+    saveDb(db);
+    return { message: 'Jadwal ujian berhasil dihapus.' };
+  }
+
   // ================= ACADEMIC DASHBOARD =================
   if (cleanPath === '/academic/dashboard' && method === 'GET') {
     const semFilter = params?.semester && params.semester !== 'all' ? Number(params.semester) : null;
@@ -2046,6 +2554,16 @@ export async function handleLocalApiRequest(
 
     const latestTraining = [...db.ai_training_logs].sort((a, b) => b.id - a.id)[0] || null;
 
+    const upcomingExams = db.jadwal_ujian
+      .filter(
+        (ju) =>
+          ju.status_ujian !== 'DIBATALKAN' &&
+          (semFilter ? ju.semester === semFilter : true) &&
+          (kelasFilter ? ju.kelas_id === kelasFilter : true)
+      )
+      .sort((a, b) => a.tanggal_ujian.localeCompare(b.tanggal_ujian) || a.jam_mulai.localeCompare(b.jam_mulai))
+      .map((ju) => enrichExam(db, ju));
+
     return {
       summary: {
         total_dosen: totalDosen,
@@ -2083,6 +2601,7 @@ export async function handleLocalApiRequest(
       nearest_rosters: activeRosters
         .sort((a, b) => a.hari.localeCompare(b.hari) || a.jam_mulai.localeCompare(b.jam_mulai))
         .map((r) => enrichRoster(db, r)),
+      upcoming_exams: upcomingExams,
       replacements,
       pending_confirmations: getPendingConfirmations(db),
       ai_status: {

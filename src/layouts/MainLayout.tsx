@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import {
   LayoutDashboard,
   CalendarClock,
+  FileCheck2,
   ClipboardCheck,
   Repeat,
   TrendingUp,
@@ -20,6 +21,7 @@ import {
 const NAV_ITEMS = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/roster', label: 'Smart Roster', icon: CalendarClock },
+  { path: '/exams', label: 'Jadwal Ujian', icon: FileCheck2 },
   { path: '/attendance', label: 'Kehadiran Dosen', icon: ClipboardCheck },
   { path: '/replacement', label: 'Jadwal Pengganti', icon: Repeat },
   { path: '/progress', label: 'Progres Pertemuan', icon: TrendingUp },

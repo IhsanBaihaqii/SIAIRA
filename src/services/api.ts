@@ -80,7 +80,7 @@ function isStaticHostingFallbackError(err: unknown): boolean {
 }
 
 async function request<T>(
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
   body?: unknown,
   config?: AxiosRequestConfig
@@ -152,6 +152,9 @@ export const api = {
   },
   put<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig) {
     return request<T>('PUT', url, data, config);
+  },
+  patch<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig) {
+    return request<T>('PATCH', url, data, config);
   },
   delete<T = unknown>(url: string, config?: AxiosRequestConfig) {
     return request<T>('DELETE', url, undefined, config);

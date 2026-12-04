@@ -26,6 +26,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  FileCheck2,
   Filter,
   GraduationCap,
   MapPin,
@@ -37,7 +38,11 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { computeScheduleCountdown } from '../../utils/countdown';
+import {
+  computeDatedCountdown,
+  computeScheduleCountdown,
+  formatIndonesianDate,
+} from '../../utils/countdown';
 
 interface DashboardResponse {
   summary: {
@@ -78,6 +83,26 @@ interface DashboardResponse {
     sks: number;
     jenis_jadwal: string;
     kode_mk?: string;
+    nama_mk: string;
+    dosen_nama: string;
+    dosen_gelar: string;
+    nama_kelas: string;
+    kode_ruangan: string;
+    nama_ruangan?: string;
+  }>;
+  upcoming_exams?: Array<{
+    id: number;
+    jenis_ujian: 'UTS' | 'UAS';
+    semester: number;
+    tanggal_ujian: string;
+    hari: string;
+    jam_mulai: string;
+    jam_selesai: string;
+    sks: number;
+    jumlah_pertemuan: number;
+    status_ujian: 'TERJADWAL' | 'TERLAKSANA' | 'DIBATALKAN';
+    catatan?: string;
+    kode_mk: string;
     nama_mk: string;
     dosen_nama: string;
     dosen_gelar: string;
@@ -176,6 +201,12 @@ export function DashboardPage() {
       })
     | null
   >(null);
+  const [selectedExam, setSelectedExam] = useState<
+    | (NonNullable<DashboardResponse['upcoming_exams']>[number] & {
+        countdown: ReturnType<typeof computeDatedCountdown>;
+      })
+    | null
+  >(null);
 
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 1000);
@@ -214,6 +245,17 @@ export function DashboardPage() {
       }))
       .sort((a, b) => a.countdown.sortWeightSeconds - b.countdown.sortWeightSeconds)
       .slice(0, 8);
+  }, [data, nowMs]);
+
+  const sortedUpcomingExams = useMemo(() => {
+    if (!data?.upcoming_exams) return [];
+    return [...data.upcoming_exams]
+      .map((ex) => ({
+        ...ex,
+        countdown: computeDatedCountdown(ex.tanggal_ujian, ex.jam_mulai, ex.jam_selesai, nowMs),
+      }))
+      .sort((a, b) => a.countdown.sortWeightSeconds - b.countdown.sortWeightSeconds)
+      .slice(0, 6);
   }, [data, nowMs]);
 
   const semesters = useMemo(() => {
@@ -785,6 +827,182 @@ export function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* ── Jadwal Ujian (UTS / UAS) ────────────────────────────────── */}
+      <div className="rounded-xl border border-slate-200 bg-white">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="shrink-0 rounded-lg bg-blue-50 p-1.5">
+              <FileCheck2 className="h-4 w-4 text-blue-600" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-slate-900">Jadwal Ujian (UTS / UAS)</h2>
+              <p className="truncate text-[11px] text-slate-500">
+                {sortedUpcomingExams.length > 0
+                  ? `${sortedUpcomingExams.length} jadwal ujian terdaftar · 1 pertemuan per ujian`
+                  : 'Jadwal ujian 1 pertemuan pada tanggal spesifik'}
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/exams"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
+          >
+            <span>Kelola Ujian</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {sortedUpcomingExams.length === 0 ? (
+          <div className="px-4 py-10 text-center text-xs text-slate-500">
+            Belum ada jadwal UTS atau UAS terjadwal untuk filter ini.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 lg:grid-cols-3">
+            {sortedUpcomingExams.map((ex) => {
+              const tone = getCountdownTone(ex.countdown.status);
+              return (
+                <button
+                  key={ex.id}
+                  type="button"
+                  onClick={() => setSelectedExam(ex)}
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-blue-300 hover:bg-slate-50/60"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                          ex.jenis_ujian === 'UAS'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {ex.jenis_ujian}
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums text-slate-500">
+                        {ex.jumlah_pertemuan} Pertemuan · {ex.sks} SKS
+                      </span>
+                    </div>
+
+                    <h3 className="mt-2 truncate text-sm font-semibold text-slate-900">
+                      {ex.nama_mk}
+                    </h3>
+                    <p className="mt-0.5 truncate text-xs text-slate-600">
+                      {ex.dosen_nama}
+                      {ex.dosen_gelar ? `, ${ex.dosen_gelar}` : ''}
+                    </p>
+                    <p className="mt-2 font-mono text-[11px] tabular-nums text-slate-500">
+                      {ex.hari}, {formatIndonesianDate(ex.tanggal_ujian, true)} · {ex.jam_mulai}–{ex.jam_selesai}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                      Kelas {ex.nama_kelas} · Ruang {ex.kode_ruangan}
+                    </p>
+                  </div>
+
+                  <div className={`flex items-center justify-between rounded-md px-2.5 py-1.5 ${tone.bg}`}>
+                    <span className={`text-[10px] font-semibold uppercase ${tone.text}`}>
+                      {ex.status_ujian}
+                    </span>
+                    <span className={`font-mono text-xs font-bold tabular-nums ${tone.text}`}>
+                      {ex.countdown.label}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ── Exam Detail Modal ───────────────────────────────────────── */}
+      {selectedExam && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          onClick={() => setSelectedExam(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+              <div>
+                <p className="font-mono text-[11px] font-semibold text-blue-600">
+                  {selectedExam.jenis_ujian} · {selectedExam.kode_mk} · {selectedExam.sks} SKS ·{' '}
+                  {selectedExam.jumlah_pertemuan} Pertemuan
+                </p>
+                <h3 className="mt-0.5 text-base font-semibold text-slate-900">
+                  {selectedExam.nama_mk}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedExam(null)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 px-5 py-4 text-xs">
+              <div className="flex items-start gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3">
+                <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                <div>
+                  <p className="text-[11px] text-slate-500">Dosen Pengampu / Pengawas</p>
+                  <p className="mt-0.5 text-sm font-medium text-slate-900">
+                    {selectedExam.dosen_nama}
+                    {selectedExam.dosen_gelar ? `, ${selectedExam.dosen_gelar}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-slate-200 p-3">
+                  <p className="text-[11px] text-slate-500">Tanggal Ujian</p>
+                  <p className="mt-1 font-semibold text-slate-900">
+                    {selectedExam.hari}, {formatIndonesianDate(selectedExam.tanggal_ujian)}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] tabular-nums text-blue-600">
+                    {selectedExam.countdown.label}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 p-3">
+                  <p className="text-[11px] text-slate-500">Waktu & Ruangan</p>
+                  <p className="mt-1 font-mono font-semibold tabular-nums text-slate-900">
+                    {selectedExam.jam_mulai}–{selectedExam.jam_selesai}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {selectedExam.nama_ruangan || `Ruang ${selectedExam.kode_ruangan}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
+                <span className="text-slate-600">Kelas & Semester</span>
+                <span className="font-mono font-semibold tabular-nums text-slate-900">
+                  {selectedExam.nama_kelas} · Semester {selectedExam.semester}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setSelectedExam(null)}
+                className="rounded-md border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Tutup
+              </button>
+              <Link
+                to="/exams"
+                className="rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                Kelola Jadwal Ujian
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Roster Detail Modal ─────────────────────────────────────── */}
       {selectedRoster && (

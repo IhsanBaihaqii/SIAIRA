@@ -201,6 +201,31 @@ router.get('/dashboard', (req, res) => {
 
   const totalAbsSamples = (db.prepare('SELECT COUNT(*) AS c FROM absensi_dosen').get() as { c: number }).c;
 
+  const examFilterSql: string[] = ["ju.status_ujian != 'DIBATALKAN'"];
+  const examParams: unknown[] = [];
+  if (semester && semester !== 'all') {
+    examFilterSql.push('ju.semester = ?');
+    examParams.push(Number(semester));
+  }
+  if (kelas_id && kelas_id !== 'all') {
+    examFilterSql.push('ju.kelas_id = ?');
+    examParams.push(Number(kelas_id));
+  }
+  const examWhere = examFilterSql.join(' AND ');
+
+  const upcomingExams = db
+    .prepare(
+      `SELECT ju.*, mk.kode_mk, mk.nama_mk, d.nama AS dosen_nama, d.gelar AS dosen_gelar, k.nama_kelas, ru.kode_ruangan, ru.nama_ruangan
+       FROM jadwal_ujian ju
+       JOIN mata_kuliah mk ON mk.id = ju.mata_kuliah_id
+       JOIN dosen d ON d.id = ju.dosen_id
+       JOIN kelas k ON k.id = ju.kelas_id
+       JOIN ruangan ru ON ru.id = ju.ruangan_id
+       WHERE ${examWhere}
+       ORDER BY ju.tanggal_ujian ASC, ju.jam_mulai ASC`
+    )
+    .all(...examParams);
+
   res.json({
     summary: {
       total_dosen: totalDosen,
@@ -225,6 +250,7 @@ router.get('/dashboard', (req, res) => {
       sks: sksChart,
     },
     nearest_rosters: nearestRosters,
+    upcoming_exams: upcomingExams,
     replacements: replacementList,
     pending_confirmations: pendingConfirmations,
     ai_status: {
