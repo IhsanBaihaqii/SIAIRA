@@ -378,6 +378,40 @@ router.post('/attendance/confirm', (req, res) => {
   }
 });
 
+router.delete('/attendance/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db
+    .prepare('SELECT id, pertemuan_id FROM absensi_dosen WHERE id = ?')
+    .get(id) as { id: number; pertemuan_id: number | null } | undefined;
+
+  if (!existing) {
+    res.status(404).json({ error: 'Catatan kehadiran tidak ditemukan.' });
+    return;
+  }
+
+  const linkedBeban = db
+    .prepare('SELECT id, sks_terjadwal, sks_terlaksana FROM beban_pengganti WHERE absensi_id = ?')
+    .get(id) as { id: number; sks_terjadwal: number; sks_terlaksana: number } | undefined;
+
+  if (linkedBeban && (linkedBeban.sks_terjadwal > 0 || linkedBeban.sks_terlaksana > 0)) {
+    res.status(409).json({
+      error:
+        'Catatan kehadiran tidak dapat dihapus karena beban SKS penggantinya sudah dijadwalkan atau terlaksana.',
+    });
+    return;
+  }
+
+  db.transaction(() => {
+    db.prepare('DELETE FROM beban_pengganti WHERE absensi_id = ?').run(id);
+    db.prepare('DELETE FROM absensi_dosen WHERE id = ?').run(id);
+    if (existing.pertemuan_id) {
+      db.prepare('DELETE FROM pertemuan WHERE id = ?').run(existing.pertemuan_id);
+    }
+  })();
+
+  res.json({ message: 'Catatan kehadiran berhasil dihapus.' });
+});
+
 // ================= REPLACEMENT MANAGEMENT =================
 router.get('/replacements', (_req, res) => {
   const bebanList = db

@@ -8,10 +8,13 @@ import {
   Clock,
   Filter,
   History,
+  Pencil,
+  Trash2,
   X,
   XCircle,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { ConfirmModal } from '../../components/ConfirmModal';
 import { Pagination } from '../../components/Pagination';
 
 interface RosterOption {
@@ -116,10 +119,10 @@ export function AttendancePage() {
   const [rosters, setRosters] = useState<RosterOption[]>([]);
 
   const [selectedRosterId, setSelectedRosterId] = useState('');
-  const [tanggal, setTanggal] = useState(() => dayjs().format('YYYY-MM-DD'));
+  const [tanggal, setTanggal] = useState('');
   const [statusInput, setStatusInput] = useState<
-    'HADIR' | 'TIDAK_HADIR' | 'DIBATALKAN' | 'MENUNGGU_KONFIRMASI'
-  >('HADIR');
+    '' | 'HADIR' | 'TIDAK_HADIR' | 'DIBATALKAN' | 'MENUNGGU_KONFIRMASI'
+  >('');
   const [catatan, setCatatan] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -128,6 +131,8 @@ export function AttendancePage() {
   const pageSize = 10;
 
   const [historyModal, setHistoryModal] = useState<AttendanceRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AttendanceRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
@@ -144,9 +149,6 @@ export function AttendancePage() {
       setRecords(attRes.data.data);
       setPending(attRes.data.pending);
       setRosters(rosRes.data.data);
-      if (!selectedRosterId && rosRes.data.data.length > 0) {
-        setSelectedRosterId(String(rosRes.data.data[0].id));
-      }
     } catch (err: unknown) {
       setFeedback({
         type: 'err',
@@ -155,7 +157,7 @@ export function AttendancePage() {
     } finally {
       setLoading(false);
     }
-  }, [filterStatus, selectedRosterId]);
+  }, [filterStatus]);
 
   useEffect(() => {
     loadData();
@@ -165,7 +167,8 @@ export function AttendancePage() {
     rosterId: number,
     dateStr: string,
     status: 'HADIR' | 'TIDAK_HADIR' | 'DIBATALKAN' | 'MENUNGGU_KONFIRMASI',
-    noteText = ''
+    noteText = '',
+    resetManualForm = false
   ) => {
     setSubmitting(true);
     setFeedback(null);
@@ -183,6 +186,11 @@ export function AttendancePage() {
             ? 'Ketidakhadiran dicatat dan beban SKS pengganti otomatis dibuat.'
             : 'Status kehadiran dosen berhasil diperbarui.',
       });
+      if (resetManualForm) {
+        setSelectedRosterId('');
+        setTanggal('');
+        setStatusInput('');
+      }
       setCatatan('');
       await loadData();
     } catch (err: unknown) {
@@ -197,8 +205,48 @@ export function AttendancePage() {
 
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedRosterId) return;
-    await confirmAttendance(Number(selectedRosterId), tanggal, statusInput, catatan);
+    if (!selectedRosterId || !tanggal || !statusInput) {
+      const missing: string[] = [];
+      if (!selectedRosterId) missing.push('Jadwal Roster');
+      if (!tanggal) missing.push('Tanggal Sesi');
+      if (!statusInput) missing.push('Status Kehadiran');
+      setFeedback({
+        type: 'err',
+        msg: `Pilih field wajib berikut terlebih dahulu: ${missing.join(', ')}.`,
+      });
+      return;
+    }
+    await confirmAttendance(Number(selectedRosterId), tanggal, statusInput, catatan, true);
+  };
+
+  const handleEditRecord = (rec: AttendanceRecord) => {
+    if (rec.roster_id) {
+      setSelectedRosterId(String(rec.roster_id));
+    }
+    setTanggal(rec.tanggal);
+    setStatusInput(rec.status_kehadiran);
+    setCatatan(rec.catatan || '');
+    setFeedback(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteRecord = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setFeedback(null);
+    try {
+      await api.delete(`/academic/attendance/${deleteTarget.id}`);
+      setDeleteTarget(null);
+      setFeedback({ type: 'ok', msg: 'Catatan kehadiran berhasil dihapus.' });
+      await loadData();
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'err',
+        msg: err instanceof Error ? err.message : 'Gagal menghapus catatan kehadiran.',
+      });
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const pagedRecords = records.slice((page - 1) * pageSize, page * pageSize);
@@ -258,7 +306,7 @@ export function AttendancePage() {
             </div>
           </div>
 
-          <form onSubmit={handleManualSubmit} className="space-y-3.5 p-4 sm:p-5">
+          <form onSubmit={handleManualSubmit} noValidate className="space-y-3.5 p-4 sm:p-5">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
                 Jadwal Roster <span className="text-red-500">*</span>
@@ -269,7 +317,7 @@ export function AttendancePage() {
                 onChange={(e) => setSelectedRosterId(e.target.value)}
                 className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
               >
-                <option value="">Pilih Jadwal</option>
+                <option value="">-- Pilih Jadwal Roster --</option>
                 {rosters.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.nama_mk} · {r.dosen_nama} · {r.hari} {r.jam_mulai} ({r.jenis_jadwal})
@@ -278,11 +326,20 @@ export function AttendancePage() {
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Tanggal Sesi <span className="text-red-500">*</span>
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-slate-700">
+                    Tanggal Sesi <span className="text-red-500">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setTanggal(dayjs().format('YYYY-MM-DD'))}
+                    className="text-[11px] font-medium text-blue-600 hover:text-blue-700"
+                  >
+                    Hari Ini
+                  </button>
+                </div>
                 <input
                   type="date"
                   required
@@ -292,12 +349,16 @@ export function AttendancePage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Status</label>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Status <span className="text-red-500">*</span>
+                </label>
                 <select
+                  required
                   value={statusInput}
                   onChange={(e) =>
                     setStatusInput(
                       e.target.value as
+                        | ''
                         | 'HADIR'
                         | 'TIDAK_HADIR'
                         | 'DIBATALKAN'
@@ -306,6 +367,7 @@ export function AttendancePage() {
                   }
                   className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs focus:border-blue-600 focus:outline-none"
                 >
+                  <option value="">-- Pilih Status Kehadiran --</option>
                   <option value="HADIR">Hadir</option>
                   <option value="TIDAK_HADIR">Tidak Hadir (+Beban SKS)</option>
                   <option value="DIBATALKAN">Dibatalkan</option>
@@ -327,7 +389,7 @@ export function AttendancePage() {
 
             <button
               type="submit"
-              disabled={submitting || !selectedRosterId}
+              disabled={submitting}
               className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
             >
               {submitting ? 'Menyimpan...' : 'Simpan Konfirmasi'}
@@ -525,14 +587,32 @@ export function AttendancePage() {
                           <span className="line-clamp-2">{rec.catatan || '-'}</span>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setHistoryModal(rec)}
-                            className="inline-flex items-center gap-1 rounded border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                          >
-                            <History className="h-3 w-3" />
-                            Log
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleEditRecord(rec)}
+                              className="rounded p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+                              title="Ubah status"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(rec)}
+                              className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                              title="Hapus catatan"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setHistoryModal(rec)}
+                              className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                            >
+                              <History className="h-3 w-3" />
+                              Log
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -574,14 +654,32 @@ export function AttendancePage() {
                           <Chip>{rec.sks} SKS</Chip>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setHistoryModal(rec)}
-                        className="shrink-0 rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
-                        title="Lihat log"
-                      >
-                        <History className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleEditRecord(rec)}
+                          className="rounded p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+                          title="Ubah status"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(rec)}
+                          className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          title="Hapus catatan"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHistoryModal(rec)}
+                          className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                          title="Lihat log"
+                        >
+                          <History className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
 
                     {(rec.dikonfirmasi_oleh || rec.catatan) && (
@@ -680,6 +778,22 @@ export function AttendancePage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Hapus Catatan Kehadiran"
+        message={
+          deleteTarget
+            ? `Hapus catatan kehadiran ${deleteTarget.nama_mk} pada tanggal ${deleteTarget.tanggal} (${statusTone(
+                deleteTarget.status_kehadiran
+              ).label})? Data pertemuan terkait juga akan dibatalkan.`
+            : ''
+        }
+        confirmLabel="Hapus"
+        loading={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteRecord}
+      />
     </div>
   );
 }

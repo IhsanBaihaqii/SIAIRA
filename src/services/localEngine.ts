@@ -2801,6 +2801,28 @@ export async function handleLocalApiRequest(
     };
   }
 
+  const attendanceDeleteMatch = cleanPath.match(/^\/academic\/attendance\/(\d+)$/);
+  if (attendanceDeleteMatch && method === 'DELETE') {
+    const id = Number(attendanceDeleteMatch[1]);
+    const existing = db.absensi_dosen.find((a) => a.id === id);
+    if (!existing) throw new Error('Catatan kehadiran tidak ditemukan.');
+
+    const linkedBeban = db.beban_pengganti.find((b) => b.absensi_id === id);
+    if (linkedBeban && (linkedBeban.sks_terjadwal > 0 || linkedBeban.sks_terlaksana > 0)) {
+      throw new Error(
+        'Catatan kehadiran tidak dapat dihapus karena beban SKS penggantinya sudah dijadwalkan atau terlaksana.'
+      );
+    }
+
+    db.beban_pengganti = db.beban_pengganti.filter((b) => b.absensi_id !== id);
+    db.absensi_dosen = db.absensi_dosen.filter((a) => a.id !== id);
+    if (existing.pertemuan_id) {
+      db.pertemuan = db.pertemuan.filter((p) => p.id !== existing.pertemuan_id);
+    }
+    saveDb(db);
+    return { message: 'Catatan kehadiran berhasil dihapus.' };
+  }
+
   // ================= REPLACEMENTS =================
   if (cleanPath === '/academic/replacements' && method === 'GET') {
     const total_sks_tertinggal = db.beban_pengganti.reduce((s, b) => s + b.sks_tertinggal, 0);
